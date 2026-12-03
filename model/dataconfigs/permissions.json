@@ -163,6 +163,7 @@
     "POST /api/export/import/skill_snapshots",
     "POST /api/export/import/study",
     "POST /api/export/import/topics",
+    "POST /api/export/import/training_sessions",
     "POST /api/export/import/user_personas",
     "POST /api/export/import/users",
     "GET /api/export/leaderboard",
@@ -174,6 +175,7 @@
     "GET /api/export/skill_snapshots",
     "GET /api/export/study",
     "GET /api/export/topics",
+    "GET /api/export/training_sessions",
     "GET /api/export/user_personas",
     "GET /api/export/users",
     "GET /api/feedback/user/<string:uid>",
@@ -193,6 +195,7 @@
     "DELETE /api/id/pfp",
     "GET /api/id/pfp",
     "PUT /api/id/pfp",
+    "GET /api/learners/<string:uid>/progress",
     "DELETE /api/microblog",
     "GET /api/microblog",
     "POST /api/microblog",
@@ -227,6 +230,8 @@
     "GET /api/rfid/claims/<int:claim_id>",
     "GET /api/school",
     "POST /api/school",
+    "POST /api/sessions/complete",
+    "POST /api/sessions/start",
     "GET /api/study",
     "POST /api/study",
     "GET /api/study/stats",
@@ -251,12 +256,7 @@
     "POST /api/user/skill-snapshot",
     "POST /run/javascript",
     "POST /run/python",
-    "GET /uploads/<path:filename>",
-    "POST /api/sessions/start",
-    "POST /api/sessions/complete",
-    "GET /api/learners/<string:uid>/progress",
-    "GET /api/export/training_sessions",
-    "POST /api/export/import/training_sessions"
+    "GET /uploads/<path:filename>"
   ],
   "roles": {
     "Admin": [
