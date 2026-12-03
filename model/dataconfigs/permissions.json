@@ -254,7 +254,9 @@
     "GET /uploads/<path:filename>",
     "POST /api/sessions/start",
     "POST /api/sessions/complete",
-    "GET /api/learners/<string:uid>/progress"
+    "GET /api/learners/<string:uid>/progress",
+    "GET /api/export/training_sessions",
+    "POST /api/export/import/training_sessions"
   ],
   "roles": {
     "Admin": [
