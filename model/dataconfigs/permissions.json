@@ -251,7 +251,10 @@
     "POST /api/user/skill-snapshot",
     "POST /run/javascript",
     "POST /run/python",
-    "GET /uploads/<path:filename>"
+    "GET /uploads/<path:filename>",
+    "POST /api/sessions/start",
+    "POST /api/sessions/complete",
+    "GET /api/learners/<string:uid>/progress"
   ],
   "roles": {
     "Admin": [
