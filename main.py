@@ -60,6 +60,7 @@ from model.post import Post, init_posts
 from model.microblog import MicroBlog, Topic, initMicroblogs
 from model.leaderboard import ScoreCounterEvent, ElementaryLeaderboardEvent
 from model.training import TrainingSession, initTrainingSessions
+from model.pc_build import PcBuild  # This code was generated using Claude (Anthropic).
 from model.event import Event, EventParticipant, EventFile
 from hacks.jokes import initJokes 
 # from model.announcement import Announcement ##temporary revert
