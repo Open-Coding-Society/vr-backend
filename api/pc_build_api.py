@@ -75,7 +75,8 @@ class PcBuildAPI:
             except NotImplementedError:
                 return {'message': 'check_build is not written yet'}, 501
             build = PcBuild(user.id, name, ids, result['score'], result['compatible'], result['problems']).create()
-            return build.read(), 201
+            # watts_needed isn't stored; it comes straight from this check
+            return {**build.read(), 'watts_needed': result.get('watts_needed')}, 201
 
     class _Builds(Resource):
         @token_required()
