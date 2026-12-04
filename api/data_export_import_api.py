@@ -25,6 +25,7 @@ from model.presence_schedule import PresenceSchedule, PresenceScheduleBlock, Pre
 from model.rfid_tag import RfidTag
 from model.presence_backup import export_presence, import_presence
 from model.training import TrainingSession, export_sessions, import_sessions
+from model.pc_build import PcBuild, export_builds, import_builds  # This code was generated using Claude (Anthropic).
 from model.event import Event, EventFile, EventParticipant
 from model.event_backup import export_events, import_events
 from api.request_body import json_object
@@ -62,6 +63,7 @@ MIGRATED_MODELS = {
     'elementary_leaderboard':   ElementaryLeaderboardEvent,
     'skill_snapshots':          SkillSnapshot,
     'training_sessions':        TrainingSession,
+    'pc_builds':                PcBuild,  # This code was generated using Claude (Anthropic).
     # Presence system (exported/imported together as one 'presence' bundle,
     # see model/presence_backup.py)
     'presence_schedules':          PresenceSchedule,
@@ -152,6 +154,7 @@ class ExportAllData(Resource):
                 'elementary_leaderboard': self._export_event_table(ElementaryLeaderboardEvent),
                 'skill_snapshots': self._export_skill_snapshots(),
                 'training_sessions': export_sessions(),
+                'pc_builds': export_builds(),  # This code was generated using Claude (Anthropic).
                 'presence': export_presence(),
                 'events': export_events(),
             }
@@ -342,6 +345,7 @@ class ImportAllData(Resource):
             'elementary_leaderboard': {'imported': 0, 'failed': 0, 'errors': []},
             'skill_snapshots': {'imported': 0, 'failed': 0, 'errors': []},
             'training_sessions': {'imported': 0, 'failed': 0, 'errors': []},
+            'pc_builds': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
         }
 
         try:
@@ -402,6 +406,11 @@ class ImportAllData(Resource):
             # OCS VR training sessions (depend on users; see model/training.py)
             if 'training_sessions' in data:
                 results['training_sessions'] = import_sessions(data['training_sessions'])
+
+            # PC Build Checker builds (depend on users; see model/pc_build.py)
+            # This code was generated using Claude (Anthropic).
+            if 'pc_builds' in data:
+                results['pc_builds'] = import_builds(data['pc_builds'])
 
             # 13. Presence system: rooms, schedules, tags, periods, events (depend on users)
             if 'presence' in data:
@@ -1461,6 +1470,45 @@ class ImportTrainingSessions(Resource):
         return jsonify({'training_sessions': result, 'message': 'Training sessions import complete'})
 
 
+# This code was generated using Claude (Anthropic).
+class ExportPcBuilds(Resource):
+    """Export PC Build Checker builds (model/pc_build.py)."""
+    @token_required()
+    def get(self):
+        if g.current_user.role != account_types.admin_role():
+            return {'message': 'Admin privileges required'}, 403
+
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 50, type=int)
+        pagination = PcBuild.query.order_by(PcBuild.id).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        result = export_builds(pagination.items)
+
+        return jsonify({
+            'pc_builds': result,
+            'count': len(result),
+            'total': pagination.total,
+            'page': page,
+            'per_page': per_page,
+            'has_next': pagination.has_next,
+            'has_prev': pagination.has_prev
+        })
+
+
+# This code was generated using Claude (Anthropic).
+class ImportPcBuilds(Resource):
+    """Import PC Build Checker builds only. Skips builds that already exist."""
+    @token_required()
+    def post(self):
+        if g.current_user.role != account_types.admin_role():
+            return {'message': 'Admin privileges required'}, 403
+
+        data = json_object()
+        result = import_builds(data.get('pc_builds', []))
+        return jsonify({'pc_builds': result, 'message': 'PC builds import complete'})
+
+
 # Register endpoints
 class ExportPresence(Resource):
     """Export the presence system's tables as one bundle (model/presence_backup.py)."""
@@ -1535,6 +1583,7 @@ api.add_resource(ExportLeaderboard, '/leaderboard')
 api.add_resource(ExportElementaryLeaderboard, '/elementary_leaderboard')
 api.add_resource(ExportSkillSnapshots, '/skill_snapshots')
 api.add_resource(ExportTrainingSessions, '/training_sessions')
+api.add_resource(ExportPcBuilds, '/pc_builds')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportPresence, '/presence')
 api.add_resource(ExportEvents, '/events')
 
@@ -1553,5 +1602,6 @@ api.add_resource(ImportLeaderboard, '/import/leaderboard')
 api.add_resource(ImportElementaryLeaderboard, '/import/elementary_leaderboard')
 api.add_resource(ImportSkillSnapshots, '/import/skill_snapshots')
 api.add_resource(ImportTrainingSessions, '/import/training_sessions')
+api.add_resource(ImportPcBuilds, '/import/pc_builds')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportPresence, '/import/presence')
 api.add_resource(ImportEvents, '/import/events')
