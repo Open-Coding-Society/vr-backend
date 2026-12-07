@@ -1,4 +1,5 @@
-# This code was generated using Claude (Anthropic).
+# This code was generated using Claude (Anthropic), except check_build(parts), which the student
+# wrote himself.
 """
 PC Build Checker for OCS VR: a student's AP CSP Create task.
 
@@ -17,6 +18,7 @@ own procedure, check_build(parts) below, scores it; this file saves the result.
     created_at  UTC, set by the server
 """
 import json
+import math
 import os
 from datetime import datetime, timezone
 
@@ -60,27 +62,75 @@ def parts_from_ids(ids):
 
 
 def check_build(parts):
-    """Check a PC build. The student writes this procedure; it is only a stub here.
+    problems = []
+    by_type = {}
+    watts_needed = 0
 
-    parts is a list of part dicts. Every part has the keys id, type, name and tier, and then
-    socket, ram, m2, watts, plug, plugs or bus, as its type has them.
+    # Store each part by its type
+    for part in parts:
+        by_type[part["type"]] = part
 
-    Return a dict: {"score": int 0..100, "compatible": bool, "problems": list of str,
-    "watts_needed": int}.
+    # Check for missing parts
+    required_types = ["cpu", "motherboard", "ram", "gpu", "storage", "psu"]
 
-    The rules:
-    - Each of the six types cpu, motherboard, ram, gpu, storage and psu must be present.
-      A missing one is the problem "Missing a <type>." (for example "Missing a gpu.").
-    - The cpu socket must equal the motherboard socket.
-    - The ram type must equal the motherboard ram.
-    - An m2 storage (bus "m2") needs a motherboard with m2 true.
-    - The gpu plug must be one of the psu plugs.
-    - The psu watts must be at least (cpu watts + gpu watts + 100) * 1.25. That number,
-      rounded up to the next 50, is watts_needed.
-    - score is 100 minus 20 for each problem, never below 0.
-    - compatible is True when there are no problems.
-    """
-    raise NotImplementedError("check_build is written by the student")
+    for part_type in required_types:
+        if part_type not in by_type:
+            problems.append("Missing a " + part_type + ".")
+
+    # Get each component
+    cpu = by_type.get("cpu")
+    motherboard = by_type.get("motherboard")
+    ram = by_type.get("ram")
+    gpu = by_type.get("gpu")
+    storage = by_type.get("storage")
+    psu = by_type.get("psu")
+
+    # Check CPU and motherboard socket compatibility
+    if cpu and motherboard:
+        if cpu["socket"] != motherboard["socket"]:
+            problems.append(
+                "CPU socket " + cpu["socket"] +
+                " does not match motherboard socket " +
+                motherboard["socket"] + "."
+            )
+
+    # Check RAM compatibility
+    if ram and motherboard:
+        if ram["ram"] != motherboard["ram"]:
+            problems.append("RAM type does not match motherboard.")
+
+    # Check M.2 storage compatibility
+    if storage and motherboard:
+        if storage["bus"] == "m2" and motherboard["m2"] == False:
+            problems.append("Motherboard does not support M.2 storage.")
+
+    # Check GPU power cable
+    if gpu and psu:
+        if gpu["plug"] not in psu["plugs"]:
+            problems.append("Power supply does not have the required GPU cable.")
+
+    # Calculate required power
+    if cpu and gpu and psu:
+        watts_needed = math.ceil(
+            ((cpu["watts"] + gpu["watts"] + 100) * 1.25) / 50
+        ) * 50
+
+        if psu["watts"] < watts_needed:
+            problems.append(
+                "The power supply is too small. You need about "
+                + str(watts_needed) + " W."
+            )
+
+    # Calculate compatibility score
+    score = max(0, 100 - 20 * len(problems))
+    compatible = len(problems) == 0
+
+    return {
+        "score": score,
+        "compatible": compatible,
+        "problems": problems,
+        "watts_needed": watts_needed
+    }
 
 
 class PcBuild(db.Model):
