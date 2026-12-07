@@ -160,20 +160,15 @@ def main():
     r = ada.delete(f"/api/pcbuild/{saved['id']}")
     check("deleting your own build works (200)", r.status_code == 200 and rows("ada") == 1, f"{r.status_code} {rows('ada')}")
 
-    # the real stub raises, so the API answers 501
+    # end to end with the student's real check_build: the API saves what it returns
     pc_build.check_build = pc_build_api.check_build = real_check_build
-    try:
-        real_check_build([])
-        written = True
-    except NotImplementedError:
-        written = False
-    if not written:
-        before = rows()
-        r = ada.post("/api/pcbuild/check", json={"name": "Real PC", "parts": STARTER})
-        check("while check_build is not written the API answers 501 and saves nothing",
-              r.status_code == 501 and (r.get_json() or {}).get("message") == "check_build is not written yet" and rows() == before, f"{r.status_code} {r.get_data(as_text=True)[:100]}")
-    else:
-        print("SKIP  the 501 check: check_build is written now")
+    before = rows()
+    r = ada.post("/api/pcbuild/check", json={"name": "Real PC", "parts": STARTER})
+    body = r.get_json() or {}
+    check("with the real check_build the starter build saves as 100, compatible, 400 W",
+          r.status_code == 201 and body.get("score") == 100 and body.get("compatible") is True
+          and body.get("watts_needed") == 400 and rows() == before + 1, f"{r.status_code} {r.get_data(as_text=True)[:120]}")
+    ada.delete(f"/api/pcbuild/{body.get('id')}")
     pc_build.check_build = pc_build_api.check_build = fake_check_build
 
     # migration: counted, exported and imported like every other table (README, "Adding a new model?")

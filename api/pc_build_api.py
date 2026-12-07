@@ -70,10 +70,7 @@ class PcBuildAPI:
             if error:
                 return {'message': error}, 400
 
-            try:
-                result = check_build(pc_build.parts_from_ids(ids))
-            except NotImplementedError:
-                return {'message': 'check_build is not written yet'}, 501
+            result = check_build(pc_build.parts_from_ids(ids))
             build = PcBuild(user.id, name, ids, result['score'], result['compatible'], result['problems']).create()
             # watts_needed isn't stored; it comes straight from this check
             return {**build.read(), 'watts_needed': result.get('watts_needed')}, 201

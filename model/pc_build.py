@@ -66,18 +66,15 @@ def check_build(parts):
     by_type = {}
     watts_needed = 0
 
-    # Store each part by its type
     for part in parts:
         by_type[part["type"]] = part
 
-    # Check for missing parts
     required_types = ["cpu", "motherboard", "ram", "gpu", "storage", "psu"]
 
     for part_type in required_types:
         if part_type not in by_type:
             problems.append("Missing a " + part_type + ".")
 
-    # Get each component
     cpu = by_type.get("cpu")
     motherboard = by_type.get("motherboard")
     ram = by_type.get("ram")
@@ -85,7 +82,6 @@ def check_build(parts):
     storage = by_type.get("storage")
     psu = by_type.get("psu")
 
-    # Check CPU and motherboard socket compatibility
     if cpu and motherboard:
         if cpu["socket"] != motherboard["socket"]:
             problems.append(
@@ -94,22 +90,18 @@ def check_build(parts):
                 motherboard["socket"] + "."
             )
 
-    # Check RAM compatibility
     if ram and motherboard:
         if ram["ram"] != motherboard["ram"]:
             problems.append("RAM type does not match motherboard.")
 
-    # Check M.2 storage compatibility
     if storage and motherboard:
         if storage["bus"] == "m2" and motherboard["m2"] == False:
             problems.append("Motherboard does not support M.2 storage.")
 
-    # Check GPU power cable
     if gpu and psu:
         if gpu["plug"] not in psu["plugs"]:
             problems.append("Power supply does not have the required GPU cable.")
 
-    # Calculate required power
     if cpu and gpu and psu:
         watts_needed = math.ceil(
             ((cpu["watts"] + gpu["watts"] + 100) * 1.25) / 50
@@ -121,7 +113,6 @@ def check_build(parts):
                 + str(watts_needed) + " W."
             )
 
-    # Calculate compatibility score
     score = max(0, 100 - 20 * len(problems))
     compatible = len(problems) == 0
 

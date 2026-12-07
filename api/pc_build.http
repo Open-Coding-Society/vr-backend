@@ -22,7 +22,7 @@ Accept: application/json
 GET {{baseUrl}}/api/pcbuild/parts
 Accept: application/json
 
-### 3. Check and save a build (expect 201 with the build, or 501 until check_build is written)
+### 3. Check and save a build (expect 201 with the build, its score and its problems)
 # @name check
 POST {{baseUrl}}/api/pcbuild/check
 Content-Type: application/json
