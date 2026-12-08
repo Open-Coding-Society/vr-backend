@@ -1,0 +1,72 @@
+{
+  "_comment": "Example networks for the Route Finder (model/route.py). Each device has an id, a kind (pc, switch, router, server), a name and a position (x, y from 0 to 100) for the page's drawing. Each link joins two device ids. This code was generated using Claude (Anthropic).",
+  "networks": [
+    {
+      "id": "home",
+      "name": "Home network (one path)",
+      "about": "Every device has just one way to the server, so breaking any link cuts it off.",
+      "devices": [
+        {"id": "laptop", "kind": "pc", "name": "Laptop", "x": 10, "y": 50},
+        {"id": "switch", "kind": "switch", "name": "Switch", "x": 35, "y": 50},
+        {"id": "router", "kind": "router", "name": "Home router", "x": 60, "y": 50},
+        {"id": "server", "kind": "server", "name": "Web server", "x": 90, "y": 50},
+        {"id": "phone", "kind": "pc", "name": "Phone", "x": 35, "y": 15}
+      ],
+      "links": [
+        {"id": "l1", "a": "laptop", "b": "switch"},
+        {"id": "l2", "a": "switch", "b": "router"},
+        {"id": "l3", "a": "router", "b": "server"},
+        {"id": "l4", "a": "phone", "b": "switch"}
+      ]
+    },
+    {
+      "id": "ring",
+      "name": "Four routers in a ring",
+      "about": "Two ways round the ring. Break one link and packets take the other way; break both and there is no route.",
+      "devices": [
+        {"id": "pc", "kind": "pc", "name": "PC", "x": 8, "y": 50},
+        {"id": "router_a", "kind": "router", "name": "Router A", "x": 30, "y": 50},
+        {"id": "router_b", "kind": "router", "name": "Router B", "x": 52, "y": 18},
+        {"id": "router_c", "kind": "router", "name": "Router C", "x": 52, "y": 82},
+        {"id": "router_d", "kind": "router", "name": "Router D", "x": 74, "y": 50},
+        {"id": "server", "kind": "server", "name": "Server", "x": 94, "y": 50}
+      ],
+      "links": [
+        {"id": "r1", "a": "pc", "b": "router_a"},
+        {"id": "r2", "a": "router_a", "b": "router_b"},
+        {"id": "r3", "a": "router_b", "b": "router_d"},
+        {"id": "r4", "a": "router_a", "b": "router_c"},
+        {"id": "r5", "a": "router_c", "b": "router_d"},
+        {"id": "r6", "a": "router_d", "b": "server"}
+      ]
+    },
+    {
+      "id": "campus",
+      "name": "School to the cloud",
+      "about": "A bigger network with a short way and a long way to the cloud server, like the routes the internet chooses between.",
+      "devices": [
+        {"id": "student_pc", "kind": "pc", "name": "Student PC", "x": 6, "y": 30},
+        {"id": "teacher_pc", "kind": "pc", "name": "Teacher PC", "x": 6, "y": 70},
+        {"id": "school_switch", "kind": "switch", "name": "School switch", "x": 22, "y": 50},
+        {"id": "school_router", "kind": "router", "name": "School router", "x": 38, "y": 50},
+        {"id": "isp_1", "kind": "router", "name": "ISP router 1", "x": 55, "y": 22},
+        {"id": "isp_2", "kind": "router", "name": "ISP router 2", "x": 55, "y": 78},
+        {"id": "backbone", "kind": "router", "name": "Backbone router", "x": 72, "y": 78},
+        {"id": "cloud_router", "kind": "router", "name": "Cloud router", "x": 80, "y": 40},
+        {"id": "cloud_server", "kind": "server", "name": "Cloud server", "x": 95, "y": 40}
+      ],
+      "links": [
+        {"id": "c1", "a": "student_pc", "b": "school_switch"},
+        {"id": "c2", "a": "teacher_pc", "b": "school_switch"},
+        {"id": "c3", "a": "school_switch", "b": "school_router"},
+        {"id": "c4", "a": "school_router", "b": "isp_1"},
+        {"id": "c5", "a": "school_router", "b": "isp_2"},
+        {"id": "c6", "a": "isp_1", "b": "cloud_router"},
+        {"id": "c7", "a": "isp_2", "b": "backbone"},
+        {"id": "c8", "a": "backbone", "b": "cloud_router"},
+        {"id": "c9", "a": "cloud_router", "b": "cloud_server"},
+        {"id": "c10", "a": "isp_1", "b": "isp_2"}
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@ something, or what a form offers, reads these files; it does not name a role, a 
 | `account_types.json` | The kinds of account, their roles, who counts as staff, how long a verification lasts, what each type may do, and how each behaves on the sign-up form | `model/account_types.py` | `GET /api/signup-options` (the form's part only) |
 | `schools.json` | The schools a student can choose at sign-up | `model/schools.py` | `GET /api/signup-options` |
 | `permissions.json` | Who may make each request: open to anyone, any signed-in account, or only some roles | `model/permissions.py` | not sent |
+| `route_networks.json` | The Route Finder's example networks: each device (id, kind, name, position on the page) and each link between two devices | `model/route.py` | `GET /api/route/networks` |
 | `event_rules.json` | The event lifecycle, what each status allows, who may publish, an event's own roles, features, file kinds and sizes, the check-in code length, the S3 prefix, field size limits | `model/event_rules.py` | `GET /api/event/options` |
 
 Each file is added to this folder in the change that makes its values data. Data files that are not
@@ -182,7 +183,9 @@ never ends up with nothing to choose.
    and guard the route to match (`@token_required()` for `signed_in`, `@token_required([...])` for `roles`).
    `python scripts/verify/verify_permissions.py` fails until the two agree. A new route goes in `public` only when it
    is meant for people with no account, and never in `legacy_open`.
-5. **Run the checks** from the repo root, each against a throwaway database:
+5. **Change a Route Finder network:** edit it in `route_networks.json`, restart. Every link's `a` and `b`
+   must be device ids in the same network; `python scripts/verify_route.py` checks that.
+6. **Run the checks** from the repo root, each against a throwaway database:
    `python scripts/verify/verify_signup_options.py` (what the form is told),
    `python scripts/verify/verify_account_admin.py`,
    `python scripts/verify/verify_activation.py`,

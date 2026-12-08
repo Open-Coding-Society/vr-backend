@@ -62,6 +62,7 @@ EXPORT_ENDPOINTS = {
     'elementary_leaderboard': '/api/export/elementary_leaderboard',
     'skill_snapshots':        '/api/export/skill_snapshots',
     'training_sessions':      '/api/export/training_sessions',
+    'route_searches':         '/api/export/route_searches',  # This code was generated using Claude (Anthropic).
     'presence':               '/api/export/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/events',    # one bundle, see model/event_backup.py
 }
@@ -70,6 +71,7 @@ EXPORT_ENDPOINTS = {
 PAGINATED_TYPES = {
     'users', 'microblogs', 'posts', 'topics', 'personas', 'user_personas',
     'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions',
+    'route_searches',  # This code was generated using Claude (Anthropic).
 }
 
 # ── Target safety guard ───────────────────────────────────────────────────────
@@ -804,6 +806,18 @@ def load_training_sessions(sessions_data):
     print(f"  Loaded {stats['imported']} training sessions.")
 
 
+# This code was generated using Claude (Anthropic).
+def load_route_searches(searches_data):
+    """Route Finder searches; a search already in the database is skipped."""
+    from model.route import import_searches
+    stats = import_searches(searches_data)
+    for err in stats['errors'][:3]:
+        print(f"  Error loading route search: {err}")
+    if stats['skipped'] or stats['failed']:
+        print(f"  Skipped {stats['skipped']} already here, {stats['failed']} failed")
+    print(f"  Loaded {stats['imported']} route searches.")
+
+
 def load_presence(presence_data):
     """Presence system tables (rooms, schedules, tags, periods, events), as one bundle."""
     from model.presence_backup import import_presence
@@ -845,6 +859,8 @@ def load_all(all_data):
                           lambda: load_skill_snapshots(all_data.get('skill_snapshots', []))),
         ('training_sessions',
                           lambda: load_training_sessions(all_data.get('training_sessions', []))),
+        # This code was generated using Claude (Anthropic).
+        ('route_searches', lambda: load_route_searches(all_data.get('route_searches', []))),
         ('presence',      lambda: load_presence(all_data.get('presence', {}))),
         ('events',        lambda: load_event_bundle(all_data.get('events', {}))),
     ]
