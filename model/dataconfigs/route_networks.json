@@ -45,15 +45,15 @@
       "name": "School to the cloud",
       "about": "A bigger network with a short way and a long way to the cloud server, like the routes the internet chooses between.",
       "devices": [
-        {"id": "student_pc", "kind": "pc", "name": "Student PC", "x": 6, "y": 30},
-        {"id": "teacher_pc", "kind": "pc", "name": "Teacher PC", "x": 6, "y": 70},
+        {"id": "student_pc", "kind": "pc", "name": "Student PC", "x": 4, "y": 15},
+        {"id": "teacher_pc", "kind": "pc", "name": "Teacher PC", "x": 4, "y": 85},
         {"id": "school_switch", "kind": "switch", "name": "School switch", "x": 22, "y": 50},
-        {"id": "school_router", "kind": "router", "name": "School router", "x": 38, "y": 50},
-        {"id": "isp_1", "kind": "router", "name": "ISP router 1", "x": 55, "y": 22},
-        {"id": "isp_2", "kind": "router", "name": "ISP router 2", "x": 55, "y": 78},
-        {"id": "backbone", "kind": "router", "name": "Backbone router", "x": 72, "y": 78},
-        {"id": "cloud_router", "kind": "router", "name": "Cloud router", "x": 80, "y": 40},
-        {"id": "cloud_server", "kind": "server", "name": "Cloud server", "x": 95, "y": 40}
+        {"id": "school_router", "kind": "router", "name": "School router", "x": 42, "y": 50},
+        {"id": "isp_1", "kind": "router", "name": "ISP router 1", "x": 60, "y": 15},
+        {"id": "isp_2", "kind": "router", "name": "ISP router 2", "x": 60, "y": 85},
+        {"id": "backbone", "kind": "router", "name": "Backbone router", "x": 80, "y": 85},
+        {"id": "cloud_router", "kind": "router", "name": "Cloud router", "x": 80, "y": 35},
+        {"id": "cloud_server", "kind": "server", "name": "Cloud server", "x": 94, "y": 50}
       ],
       "links": [
         {"id": "c1", "a": "student_pc", "b": "school_switch"},
