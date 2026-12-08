@@ -66,18 +66,43 @@ def links_for(network, broken_ids):
             for link in network['links']]
 
 
+# The student's procedure (AP CSP Create task), written by the student without AI.
+# links: one dict per cable, {"id", "a", "b", "up"}; start and goal: device ids.
+# Returns the shortest list of device ids from start to goal over cables that are up, or [].
 def find_route(links, start, goal):
-    """The student's procedure (AP CSP Create task). Not written yet.
+    if start == goal:
+        return [start]
 
-    links  a list of dicts, one per cable: {"id": "r2", "a": "router_a", "b": "router_b", "up": True}.
-           A cable joins devices "a" and "b" and works both ways; "up" is False when it is broken.
-    start  the id of the device the packet starts at, e.g. "pc"
-    goal   the id of the device it must reach, e.g. "server"
+    queue = [[start]]
+    visited = [start]
 
-    Returns the shortest list of device ids from start to goal using only cables that are up,
-    [start] when start is goal, and [] when there is no route. scripts/verify_route.py checks it.
-    """
-    raise NotImplementedError('find_route is the student\'s procedure and is not written yet')
+    while queue:
+        path = queue.pop(0)
+        current = path[-1]
+
+        for link in links:
+            if not link["up"]:
+                continue
+
+            if link["a"] == current:
+                neighbor = link["b"]
+            elif link["b"] == current:
+                neighbor = link["a"]
+            else:
+                continue
+
+            if neighbor in visited:
+                continue
+
+            new_path = path + [neighbor]
+
+            if neighbor == goal:
+                return new_path
+
+            visited.append(neighbor)
+            queue.append(new_path)
+
+    return []
 
 
 class RouteSearch(db.Model):
