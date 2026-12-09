@@ -1,0 +1,152 @@
+{
+  "parts": [
+    {
+      "id": "cpu_starter",
+      "type": "cpu",
+      "name": "Intel Core i5-6500",
+      "tier": "starter",
+      "socket": "LGA1151",
+      "watts": 65
+    },
+    {
+      "id": "cpu_mid",
+      "type": "cpu",
+      "name": "AMD Ryzen 5 7600",
+      "tier": "mid",
+      "socket": "AM5",
+      "watts": 65
+    },
+    {
+      "id": "cpu_high",
+      "type": "cpu",
+      "name": "AMD Ryzen 9 9950X",
+      "tier": "high",
+      "socket": "AM5",
+      "watts": 170
+    },
+    {
+      "id": "board_starter",
+      "type": "motherboard",
+      "name": "ASRock H110 Pro BTC+",
+      "tier": "starter",
+      "socket": "LGA1151",
+      "ram": "DDR4",
+      "m2": true
+    },
+    {
+      "id": "board_mid",
+      "type": "motherboard",
+      "name": "MSI B650 Tomahawk",
+      "tier": "mid",
+      "socket": "AM5",
+      "ram": "DDR5",
+      "m2": true
+    },
+    {
+      "id": "board_high",
+      "type": "motherboard",
+      "name": "ASUS ROG X870E Hero",
+      "tier": "high",
+      "socket": "AM5",
+      "ram": "DDR5",
+      "m2": true
+    },
+    {
+      "id": "ram_starter",
+      "type": "ram",
+      "name": "Corsair Vengeance LPX DDR4 16 GB",
+      "tier": "starter",
+      "ram": "DDR4"
+    },
+    {
+      "id": "ram_mid",
+      "type": "ram",
+      "name": "Corsair Vengeance DDR5 32 GB",
+      "tier": "mid",
+      "ram": "DDR5"
+    },
+    {
+      "id": "ram_high",
+      "type": "ram",
+      "name": "G.Skill Trident Z5 DDR5 64 GB",
+      "tier": "high",
+      "ram": "DDR5"
+    },
+    {
+      "id": "gpu_starter",
+      "type": "gpu",
+      "name": "NVIDIA GTX 1070 (EVGA Hybrid)",
+      "tier": "starter",
+      "watts": 150,
+      "plug": "pcie8"
+    },
+    {
+      "id": "gpu_mid",
+      "type": "gpu",
+      "name": "NVIDIA RTX 4060 Ti",
+      "tier": "mid",
+      "watts": 160,
+      "plug": "pcie8"
+    },
+    {
+      "id": "gpu_high",
+      "type": "gpu",
+      "name": "NVIDIA RTX 5090",
+      "tier": "high",
+      "watts": 575,
+      "plug": "12v2x6"
+    },
+    {
+      "id": "storage_starter",
+      "type": "storage",
+      "name": "SATA SSD 500 GB",
+      "tier": "starter",
+      "bus": "sata"
+    },
+    {
+      "id": "storage_mid",
+      "type": "storage",
+      "name": "NVMe M.2 SSD 1 TB",
+      "tier": "mid",
+      "bus": "m2"
+    },
+    {
+      "id": "storage_high",
+      "type": "storage",
+      "name": "NVMe M.2 SSD 2 TB",
+      "tier": "high",
+      "bus": "m2"
+    },
+    {
+      "id": "psu_starter",
+      "type": "psu",
+      "name": "500 W power supply",
+      "tier": "starter",
+      "watts": 500,
+      "plugs": [
+        "pcie8"
+      ]
+    },
+    {
+      "id": "psu_mid",
+      "type": "psu",
+      "name": "850 W power supply",
+      "tier": "mid",
+      "watts": 850,
+      "plugs": [
+        "pcie8"
+      ]
+    },
+    {
+      "id": "psu_high",
+      "type": "psu",
+      "name": "Antec NE1300G 1300 W",
+      "tier": "high",
+      "watts": 1300,
+      "plugs": [
+        "pcie8",
+        "12v2x6"
+      ]
+    }
+  ]
+}

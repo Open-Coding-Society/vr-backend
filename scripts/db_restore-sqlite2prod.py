@@ -53,6 +53,7 @@ IMPORT_ENDPOINTS = {
     'elementary_leaderboard': '/api/export/import/elementary_leaderboard',
     'skill_snapshots':        '/api/export/import/skill_snapshots',
     'training_sessions':      '/api/export/import/training_sessions',
+    'pc_builds':              '/api/export/import/pc_builds',  # This code was generated using Claude (Anthropic).
     'presence':               '/api/export/import/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/import/events',    # one bundle, see model/event_backup.py
 }
@@ -61,6 +62,7 @@ IMPORT_ENDPOINTS = {
 LARGE_DATA_TYPES = {
     'users', 'microblogs', 'posts', 'user_personas', 'personas',
     'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions',
+    'pc_builds',  # This code was generated using Claude (Anthropic).
 }
 BATCH_SIZE = 50
 
@@ -183,6 +185,11 @@ def read_local_data_from_db():
             from model.training import export_sessions
             all_data['training_sessions'] = export_sessions()
             print(f"    Found {len(all_data['training_sessions'])} training sessions")
+
+            # This code was generated using Claude (Anthropic).
+            from model.pc_build import export_builds
+            all_data['pc_builds'] = export_builds()
+            print(f"    Found {len(all_data['pc_builds'])} PC builds")
 
             from model.presence_backup import export_presence
             all_data['presence'] = export_presence()
