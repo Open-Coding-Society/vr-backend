@@ -1,0 +1,59 @@
+# This code was generated using Claude (Anthropic).
+# Personal Best walkthrough (finish a mission, list your missions, see your best).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+# Creates real rows in the selected environment: training sessions for the account you sign in as.
+# scripts/verify_personal_best.py checks the same requests automatically.
+
+### 1. Authenticate as any active account (expect 200)
+# @name login
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. Finish a mission, as the VR app does (expect 201)
+POST {{baseUrl}}/api/sessions/complete
+Content-Type: application/json
+Accept: application/json
+
+{
+  "module": "build_computer.install_ram",
+  "attempts": 2,
+  "duration_s": 120,
+  "score": 70
+}
+
+### 3. Finish it again, better and faster (expect 201)
+POST {{baseUrl}}/api/sessions/complete
+Content-Type: application/json
+Accept: application/json
+
+{
+  "module": "build_computer.install_ram",
+  "attempts": 1,
+  "duration_s": 75,
+  "score": 95
+}
+
+### 4. The missions you have finished (expect 200: {"missions": [...]})
+GET {{baseUrl}}/api/personalbest/missions
+Accept: application/json
+
+### 5. Your personal best on that mission (expect 200, or 501 until best_by_mission is written)
+GET {{baseUrl}}/api/personalbest/build_computer.install_ram
+Accept: application/json
+
+### 6. A mission you have never finished (expect 200 with runs 0, or 501 until written)
+GET {{baseUrl}}/api/personalbest/build_computer.diagnose_failure
+Accept: application/json
+
+### 7. A mission name that is not lower case words joined by dots (expect 400)
+GET {{baseUrl}}/api/personalbest/Install RAM!
+Accept: application/json
