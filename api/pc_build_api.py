@@ -60,7 +60,6 @@ class PcBuildAPI:
     class _Check(Resource):
         @token_required()
         def post(self):
-            """Check and save a build. Body: {name, parts: [part ids]}."""
             user = g.current_user
             body = json_object()
             name, error = _read_name(body)
@@ -72,7 +71,6 @@ class PcBuildAPI:
 
             result = check_build(pc_build.parts_from_ids(ids))
             build = PcBuild(user.id, name, ids, result['score'], result['compatible'], result['problems']).create()
-            # watts_needed isn't stored; it comes straight from this check
             return {**build.read(), 'watts_needed': result.get('watts_needed')}, 201
 
     class _Builds(Resource):
