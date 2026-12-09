@@ -1,4 +1,5 @@
-# This code was generated using Claude (Anthropic).
+# This code was generated using Claude (Anthropic), except best_by_mission(attempts, mission_id),
+# which the student wrote.
 """
 Personal Best for OCS VR: Jake's AP CSP Create task.
 
