@@ -1,0 +1,74 @@
+# This code was generated using Claude (Anthropic).
+# PC Build Checker walkthrough (parts, check a build, list, delete).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+# Creates real rows in the selected environment: builds for the account you sign in as.
+# scripts/verify_pc_build.py checks the same requests automatically.
+
+### 1. Authenticate as any active account (expect 200)
+# @name login
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. The part types and the 18 parts (expect 200: {"types": [...], "parts": [...]})
+GET {{baseUrl}}/api/pcbuild/parts
+Accept: application/json
+
+### 3. Check and save a build (expect 201 with the build, its score and its problems)
+# @name check
+POST {{baseUrl}}/api/pcbuild/check
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "My starter PC",
+  "parts": ["cpu_starter", "board_starter", "ram_starter", "gpu_starter", "storage_starter", "psu_starter"]
+}
+
+### 4. A part id that does not exist (expect 400 naming parts)
+POST {{baseUrl}}/api/pcbuild/check
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Bad PC",
+  "parts": ["cpu_starter", "cpu_ultra"]
+}
+
+### 5. The same part twice (expect 400 naming parts)
+POST {{baseUrl}}/api/pcbuild/check
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Twin PC",
+  "parts": ["cpu_starter", "cpu_starter"]
+}
+
+### 6. A name that is too long or empty (expect 400 naming name)
+POST {{baseUrl}}/api/pcbuild/check
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "   ",
+  "parts": ["cpu_starter"]
+}
+
+### 7. My saved builds, newest first (expect 200, a list)
+# @name builds
+GET {{baseUrl}}/api/pcbuild
+Accept: application/json
+
+### 8. Delete a build of mine (expect 200; 403 if it is somebody else's, 404 if missing)
+# @prompt buildId Enter the id of one of your builds
+DELETE {{baseUrl}}/api/pcbuild/{{buildId}}
+Accept: application/json

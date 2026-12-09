@@ -83,7 +83,7 @@ def is_default_user(uid):
 MIGRATED_TYPES = [
     'sections', 'users', 'topics', 'microblogs', 'posts', 'classrooms',
     'feedback', 'study', 'personas', 'user_personas',
-    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'route_searches', 'presence', 'events',
+    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'pc_builds', 'route_searches', 'presence', 'events',
 ]
 
 
@@ -113,6 +113,7 @@ def local_counts():
     from model.leaderboard import ScoreCounterEvent, ElementaryLeaderboardEvent
     from model.skill_snapshot import SkillSnapshot
     from model.training import TrainingSession
+    from model.pc_build import PcBuild  # This code was generated using Claude (Anthropic).
     from model.route import RouteSearch  # This code was generated using Claude (Anthropic).
     from main import db
 
@@ -124,6 +125,7 @@ def local_counts():
         'elementary_leaderboard': ElementaryLeaderboardEvent,
         'skill_snapshots': SkillSnapshot,
         'training_sessions': TrainingSession,
+        'pc_builds': PcBuild,  # This code was generated using Claude (Anthropic).
         'route_searches': RouteSearch,  # This code was generated using Claude (Anthropic).
     }
     counts = {name: model.query.count() for name, model in models.items()}
