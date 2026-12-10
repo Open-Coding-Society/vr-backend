@@ -42,6 +42,7 @@ from api.training_api import training_api  # OCS VR training sessions and scores
 from api.pc_build_api import pc_build_api  # This code was generated using Claude (Anthropic).
 from api.route_api import route_api  # This code was generated using Claude (Anthropic).
 from api.resources_api import resources_api  # This code was generated using Claude (Anthropic).
+from api.vr_profile_api import vr_profile_api  # This code was generated using Claude (Anthropic).
 from api.event import event_api
 #from api.announcement import announcement_api ##temporary revert
 
@@ -66,6 +67,7 @@ from model.training import TrainingSession, initTrainingSessions
 from model.pc_build import PcBuild  # This code was generated using Claude (Anthropic).
 from model.route import RouteSearch  # This code was generated using Claude (Anthropic).
 from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
+from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
 from model.event import Event, EventParticipant, EventFile
 from hacks.jokes import initJokes 
 # from model.announcement import Announcement ##temporary revert
@@ -114,6 +116,7 @@ app.register_blueprint(training_api)  # Register the OCS VR training API
 app.register_blueprint(pc_build_api)  # This code was generated using Claude (Anthropic). PC Build Checker API
 app.register_blueprint(route_api)  # This code was generated using Claude (Anthropic). Route Finder API
 app.register_blueprint(resources_api)  # This code was generated using Claude (Anthropic). Resources scraper API
+app.register_blueprint(vr_profile_api)  # This code was generated using Claude (Anthropic). OCS VR game profiles
 app.register_blueprint(event_api)  # Events: the Event Service (api/event.py)
 # app.register_blueprint(announcement_api) ##temporary revert
 
