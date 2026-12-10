@@ -55,4 +55,35 @@ def best_by_mission(attempts, mission_id):
     - With no runs on mission_id: runs is 0, best_score and fastest_s are None, improvement is 0.
     - The first run is the earliest one for mission_id (the list is oldest first).
     """
-    raise NotImplementedError("best_by_mission is written by the student")
+    count = 0
+    best_score = None
+    fastest_s = None
+    first_score = None
+
+    for attempt in attempts:
+        if attempt["mission"] != mission_id:
+            continue
+
+        count += 1
+
+        if first_score is None:
+            first_score = attempt["score"]
+
+        if best_score is None or attempt["score"] > best_score:
+            best_score = attempt["score"]
+
+        if fastest_s is None or attempt["duration_s"] < fastest_s:
+            fastest_s = attempt["duration_s"]
+
+    if count == 0:
+        improvement = 0
+    else:
+        improvement = best_score - first_score
+
+    return {
+        "mission": mission_id,
+        "runs": count,
+        "best_score": best_score,
+        "fastest_s": fastest_s,
+        "improvement": improvement
+    }
