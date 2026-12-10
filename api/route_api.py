@@ -61,10 +61,7 @@ class RouteAPI:
                 return {'message': error}, 400
 
             links = route.links_for(network, broken)
-            try:
-                found = find_route(links, start, goal)
-            except NotImplementedError:
-                return {'message': 'find_route is not written yet'}, 501
+            found = find_route(links, start, goal)
             # Only a list of device ids is saved, whatever the procedure returned.
             found = [str(device) for device in found] if isinstance(found, list) else []
             search = RouteSearch(g.current_user.id, network['id'], start, goal, broken, found).create()
