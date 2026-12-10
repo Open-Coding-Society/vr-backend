@@ -16,6 +16,7 @@ from flask import Blueprint
 from flask_restful import Api, Resource
 
 from api.authorize import token_required
+from model import account_types
 from model import resource_item
 from model.resource_item import ResourceItem
 
@@ -26,7 +27,7 @@ api = Api(resources_api)
 class ResourcesAPI:
 
     class _Sync(Resource):
-        @token_required(roles=['Admin', 'Teacher'])
+        @token_required(roles=account_types.staff_roles())
         def post(self):
             """Scrape the page, then save the lessons whose url is new."""
             try:
