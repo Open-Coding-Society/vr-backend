@@ -46,11 +46,11 @@ Accept: application/json
 GET {{baseUrl}}/api/personalbest/missions
 Accept: application/json
 
-### 5. Your personal best on that mission (expect 200, or 501 until best_by_mission is written)
+### 5. Your personal best on that mission (expect 200: 2 runs, best 95, fastest 75, improvement 25)
 GET {{baseUrl}}/api/personalbest/build_computer.install_ram
 Accept: application/json
 
-### 6. A mission you have never finished (expect 200 with runs 0, or 501 until written)
+### 6. A mission you have never finished (expect 200 with runs 0)
 GET {{baseUrl}}/api/personalbest/build_computer.diagnose_failure
 Accept: application/json
 

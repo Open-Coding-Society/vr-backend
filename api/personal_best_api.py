@@ -37,10 +37,7 @@ class PersonalBestAPI:
                 return {'message': 'mission must be lower case words joined by dots, such as '
                                    'build_computer.identify_components'}, 400
             attempts = personal_best.attempts_for(g.current_user.id)
-            try:
-                result = best_by_mission(attempts, mission_id)
-            except NotImplementedError:
-                return {'message': 'best_by_mission is not written yet'}, 501
+            result = best_by_mission(attempts, mission_id)
             return result, 200
 
     api.add_resource(_Missions, '/missions')

@@ -36,8 +36,7 @@ def missions_for(user_id):
 
 
 def best_by_mission(attempts, mission_id):
-    """The learner's personal best on one mission. The student writes this procedure; it is only a
-    stub here.
+    """The learner's personal best on one mission. The student wrote this procedure.
 
     attempts is a list of dicts, oldest first, as attempts_for gives it. Each has the keys
     mission, score (0 to 100), duration_s (seconds), tries and finished_at. The list holds every
