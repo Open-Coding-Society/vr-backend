@@ -1,0 +1,46 @@
+# OCS VR game profile walkthrough (the game's own save, vr-game Phase 16).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+# Saves a real profile for the account you sign in as.
+
+### 1. Authenticate as any active account (expect 200)
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. No save yet (expect 404 the first time)
+GET {{baseUrl}}/api/vr/profile
+Accept: application/json
+
+### 3. Save the game (expect 200 with updated_at)
+# @name save
+PUT {{baseUrl}}/api/vr/profile
+Content-Type: application/json
+Accept: application/json
+
+{
+  "schema_version": 2,
+  "data": {"schema_version": 2, "free_play": {}, "story": {"irl": {"current": "", "completed": [], "results": {}}}, "settings": {"input": "controllers"}}
+}
+
+### 4. Read it back (expect 200, the same data)
+GET {{baseUrl}}/api/vr/profile
+Accept: application/json
+
+### 5. Save from a copy older than the last save (expect 409 with the newer copy)
+PUT {{baseUrl}}/api/vr/profile
+Content-Type: application/json
+Accept: application/json
+
+{
+  "schema_version": 2,
+  "data": {"schema_version": 2},
+  "updated_at": "2000-01-01T00:00:00Z"
+}

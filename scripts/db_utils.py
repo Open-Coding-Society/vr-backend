@@ -83,7 +83,7 @@ def is_default_user(uid):
 MIGRATED_TYPES = [
     'sections', 'users', 'topics', 'microblogs', 'posts', 'classrooms',
     'feedback', 'study', 'personas', 'user_personas',
-    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'pc_builds', 'presence', 'events',
+    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'pc_builds', 'route_searches', 'resource_items', 'vr_profiles', 'presence', 'events',
 ]
 
 
@@ -114,6 +114,9 @@ def local_counts():
     from model.skill_snapshot import SkillSnapshot
     from model.training import TrainingSession
     from model.pc_build import PcBuild  # This code was generated using Claude (Anthropic).
+    from model.route import RouteSearch  # This code was generated using Claude (Anthropic).
+    from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
+    from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
     from main import db
 
     models = {
@@ -125,6 +128,9 @@ def local_counts():
         'skill_snapshots': SkillSnapshot,
         'training_sessions': TrainingSession,
         'pc_builds': PcBuild,  # This code was generated using Claude (Anthropic).
+        'route_searches': RouteSearch,  # This code was generated using Claude (Anthropic).
+        'resource_items': ResourceItem,  # This code was generated using Claude (Anthropic).
+        'vr_profiles': VRProfile,  # This code was generated using Claude (Anthropic).
     }
     counts = {name: model.query.count() for name, model in models.items()}
     counts['user_sections'] = UserSection.query.count()

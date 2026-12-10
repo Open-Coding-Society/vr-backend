@@ -1,0 +1,31 @@
+# This code was generated using Claude (Anthropic).
+# Resources scraper walkthrough (sync the public lesson page, list what was saved).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+# Sync needs an Admin or Teacher account. It reads one public page of our own site and saves new lessons.
+# scripts/verify_resources.py checks the same requests automatically.
+
+### 1. Authenticate as an Admin or Teacher account (expect 200)
+# @name login
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. Scrape and save (expect 200: {"source": "...", "scraped_count": N, "new_saved_count": N})
+POST {{baseUrl}}/api/resources/sync
+Accept: application/json
+
+### 3. Sync again (expect 200 with "new_saved_count": 0, because every url is already saved)
+POST {{baseUrl}}/api/resources/sync
+Accept: application/json
+
+### 4. List the saved resources, newest first (expect 200: a list of {id, title, url, source, created_at})
+GET {{baseUrl}}/api/resources
+Accept: application/json

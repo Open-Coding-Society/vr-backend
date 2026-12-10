@@ -54,6 +54,9 @@ IMPORT_ENDPOINTS = {
     'skill_snapshots':        '/api/export/import/skill_snapshots',
     'training_sessions':      '/api/export/import/training_sessions',
     'pc_builds':              '/api/export/import/pc_builds',  # This code was generated using Claude (Anthropic).
+    'route_searches':         '/api/export/import/route_searches',  # This code was generated using Claude (Anthropic).
+    'resource_items':         '/api/export/import/resource_items',  # This code was generated using Claude (Anthropic).
+    'vr_profiles':            '/api/export/import/vr_profiles',  # This code was generated using Claude (Anthropic).
     'presence':               '/api/export/import/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/import/events',    # one bundle, see model/event_backup.py
 }
@@ -63,6 +66,9 @@ LARGE_DATA_TYPES = {
     'users', 'microblogs', 'posts', 'user_personas', 'personas',
     'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions',
     'pc_builds',  # This code was generated using Claude (Anthropic).
+    'route_searches',  # This code was generated using Claude (Anthropic).
+    'resource_items',  # This code was generated using Claude (Anthropic).
+    'vr_profiles',  # This code was generated using Claude (Anthropic).
 }
 BATCH_SIZE = 50
 
@@ -190,6 +196,17 @@ def read_local_data_from_db():
             from model.pc_build import export_builds
             all_data['pc_builds'] = export_builds()
             print(f"    Found {len(all_data['pc_builds'])} PC builds")
+            from model.route import export_searches
+            all_data['route_searches'] = export_searches()
+            print(f"    Found {len(all_data['route_searches'])} route searches")
+            # This code was generated using Claude (Anthropic).
+            from model.resource_item import export_items
+            all_data['resource_items'] = export_items()
+            print(f"    Found {len(all_data['resource_items'])} resource items")
+            # This code was generated using Claude (Anthropic).
+            from model.vr_profile import export_profiles
+            all_data['vr_profiles'] = export_profiles()
+            print(f"    Found {len(all_data['vr_profiles'])} VR profiles")
 
             from model.presence_backup import export_presence
             all_data['presence'] = export_presence()

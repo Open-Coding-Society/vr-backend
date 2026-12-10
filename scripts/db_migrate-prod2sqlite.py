@@ -63,6 +63,9 @@ EXPORT_ENDPOINTS = {
     'skill_snapshots':        '/api/export/skill_snapshots',
     'training_sessions':      '/api/export/training_sessions',
     'pc_builds':              '/api/export/pc_builds',  # This code was generated using Claude (Anthropic).
+    'route_searches':         '/api/export/route_searches',  # This code was generated using Claude (Anthropic).
+    'resource_items':         '/api/export/resource_items',  # This code was generated using Claude (Anthropic).
+    'vr_profiles':            '/api/export/vr_profiles',  # This code was generated using Claude (Anthropic).
     'presence':               '/api/export/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/events',    # one bundle, see model/event_backup.py
 }
@@ -72,6 +75,9 @@ PAGINATED_TYPES = {
     'users', 'microblogs', 'posts', 'topics', 'personas', 'user_personas',
     'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions',
     'pc_builds',  # This code was generated using Claude (Anthropic).
+    'route_searches',  # This code was generated using Claude (Anthropic).
+    'resource_items',  # This code was generated using Claude (Anthropic).
+    'vr_profiles',  # This code was generated using Claude (Anthropic).
 }
 
 # ── Target safety guard ───────────────────────────────────────────────────────
@@ -816,6 +822,39 @@ def load_pc_builds(builds_data):
     if stats['skipped'] or stats['failed']:
         print(f"  Skipped {stats['skipped']} already here, {stats['failed']} failed")
     print(f"  Loaded {stats['imported']} PC builds.")
+def load_route_searches(searches_data):
+    """Route Finder searches; a search already in the database is skipped."""
+    from model.route import import_searches
+    stats = import_searches(searches_data)
+    for err in stats['errors'][:3]:
+        print(f"  Error loading route search: {err}")
+    if stats['skipped'] or stats['failed']:
+        print(f"  Skipped {stats['skipped']} already here, {stats['failed']} failed")
+    print(f"  Loaded {stats['imported']} route searches.")
+
+
+# This code was generated using Claude (Anthropic).
+def load_vr_profiles(profiles_data):
+    """OCS VR game profiles; a learner who already has one is skipped."""
+    from model.vr_profile import import_profiles
+    stats = import_profiles(profiles_data)
+    for err in stats['errors'][:3]:
+        print(f"  Error loading VR profile: {err}")
+    if stats['skipped'] or stats['failed']:
+        print(f"  Skipped {stats['skipped']} already here, {stats['failed']} failed")
+    print(f"  Loaded {stats['imported']} VR profiles.")
+
+
+# This code was generated using Claude (Anthropic).
+def load_resource_items(items_data):
+    """Scraped resources; an item whose url is already in the database is skipped."""
+    from model.resource_item import import_items
+    stats = import_items(items_data)
+    for err in stats['errors'][:3]:
+        print(f"  Error loading resource item: {err}")
+    if stats['skipped'] or stats['failed']:
+        print(f"  Skipped {stats['skipped']} already here, {stats['failed']} failed")
+    print(f"  Loaded {stats['imported']} resource items.")
 
 
 def load_presence(presence_data):
@@ -861,6 +900,11 @@ def load_all(all_data):
                           lambda: load_training_sessions(all_data.get('training_sessions', []))),
         # This code was generated using Claude (Anthropic).
         ('pc_builds',     lambda: load_pc_builds(all_data.get('pc_builds', []))),
+        ('route_searches', lambda: load_route_searches(all_data.get('route_searches', []))),
+        # This code was generated using Claude (Anthropic).
+        ('resource_items', lambda: load_resource_items(all_data.get('resource_items', []))),
+        # This code was generated using Claude (Anthropic).
+        ('vr_profiles', lambda: load_vr_profiles(all_data.get('vr_profiles', []))),
         ('presence',      lambda: load_presence(all_data.get('presence', {}))),
         ('events',        lambda: load_event_bundle(all_data.get('events', {}))),
     ]
