@@ -21,8 +21,9 @@ REAL_DB = os.path.join(REPO, "instance", "volumes", "user_management.db")
 PASSWORD = "Verify1!pass"
 BAD_BODIES = {"no body": None, "a list": "[]", "null": "null", "a string": '"x"'}
 # These answer 500 for a reason other than the body: a key the server has not been given, or Gemini's
-# development login bypass. They return 500 for {} too.
-NOT_THE_BODY = {"/api/gemini", "/api/gemini/debug", "/api/presence/event", "/api/rfid/scan",
+# development login bypass. They return 500 for {} too. /api/resources/sync reads no body; it answers
+# 502 here because this check blocks the network, so the scraper can't reach its public page.
+NOT_THE_BODY = {"/api/gemini", "/api/gemini/debug", "/api/presence/event", "/api/resources/sync", "/api/rfid/scan",
                 "/api/snapshot/aurora", "/api/snapshot/sqlite"}
 _failures = []
 
