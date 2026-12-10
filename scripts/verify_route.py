@@ -4,15 +4,13 @@
 on a request, saving, listing and deleting searches, and the backup export and import.
 
 Part 1 (plumbing) uses a small fake find_route, so it passes without the student's code.
-Part 2 runs the student's real find_route on the expected cases (the CPT's testing evidence). While
-find_route is not written it prints TODO for each case; those are not failures. They fail the run
-only when find_route exists and gives a wrong answer.
+Part 2 runs the student's real find_route on the expected cases (the CPT's testing evidence).
 
 Runs the real app against a throwaway SQLite database with the network blocked, and checksums the
 real dev DB before and after to prove it was never touched.
 
 Usage:  python scripts/verify_route.py        (from the flask repo root)
-Exit:   0 all plumbing checks passed (and the student cases, if written, are right), 1 otherwise.
+Exit:   0 every plumbing check and student case passed, 1 otherwise.
 """
 import hashlib, logging, os, socket, sys, tempfile
 
@@ -78,13 +76,6 @@ def main():
     logging.disable(logging.CRITICAL)
 
     real_find_route = route.find_route
-    written = True
-    try:
-        real_find_route([], "a", "a")
-    except NotImplementedError:
-        written = False
-    except Exception:
-        pass  # written, maybe wrong: Part 2 says how
 
     def client_for(uid, role="User"):
         with app.app_context():
@@ -136,10 +127,6 @@ def main():
 
     # ── Part 1: plumbing, with a fake find_route ──────────────────────────────────────────────
     print("\nPlumbing (uses a fake find_route)")
-    if not written:
-        r = ada.post("/api/route/find", json=RING)
-        check("while find_route is not written, /find is a 501 that says so and saves nothing",
-              r.status_code == 501 and said(r, "not written") and rows() == 0, f"{r.status_code} {rows()}")
     route.find_route = route_api.find_route = fake_find_route
 
     anonymous = app.test_client()
@@ -201,16 +188,15 @@ def main():
     check("deleting your own search works (200)", r.status_code == 200 and rows("ada") == 1, f"{r.status_code} {rows('ada')}")
 
     # end to end with the student's real find_route: the API saves what it returns
-    if written:
-        route.find_route = route_api.find_route = real_find_route
-        before = rows()
-        r = ada.post("/api/route/find", json={**RING, "broken": ["r2"]})
-        body = r.get_json() or {}
-        check("with the real find_route, breaking r2 saves the route the other way round the ring",
-              r.status_code == 201 and body.get("route") == ["pc", "router_a", "router_c", "router_d", "server"]
-              and body.get("found") is True and rows() == before + 1, f"{r.status_code} {r.get_data(as_text=True)[:160]}")
-        ada.delete(f"/api/route/{body.get('id')}")
-        route.find_route = route_api.find_route = fake_find_route
+    route.find_route = route_api.find_route = real_find_route
+    before = rows()
+    r = ada.post("/api/route/find", json={**RING, "broken": ["r2"]})
+    body = r.get_json() or {}
+    check("with the real find_route, breaking r2 saves the route the other way round the ring",
+          r.status_code == 201 and body.get("route") == ["pc", "router_a", "router_c", "router_d", "server"]
+          and body.get("found") is True and rows() == before + 1, f"{r.status_code} {r.get_data(as_text=True)[:160]}")
+    ada.delete(f"/api/route/{body.get('id')}")
+    route.find_route = route_api.find_route = fake_find_route
 
     # migration: counted, exported and imported like every other table (README, "Adding a new model?")
     admin = client_for("boss", role="Admin")
@@ -254,18 +240,12 @@ def main():
     # ── Part 2: the student's find_route ──────────────────────────────────────────────────────
     print("\nfind_route (written by the student)")
     route.find_route = real_find_route
-    todo = 0
 
     def student(label, network_id, start, goal, broken=(), length=None, exact=None):
         """length: the shortest route's number of devices (0 for no route). exact: the one right answer."""
-        nonlocal todo
         links_ = route.links_for(route.get_network(network_id), list(broken))
         try:
             got = route.find_route(links_, start, goal)
-        except NotImplementedError:
-            todo += 1
-            print(f"TODO  find_route is not written yet   ({label})")
-            return
         except Exception as e:  # the student's code crashed: that is a wrong answer
             check(label, False, f"{type(e).__name__}: {e}")
             return
@@ -295,8 +275,6 @@ def main():
             exact=["teacher_pc", "school_switch", "student_pc"])
     student("(l) a broken link far from the route changes nothing", "ring", "pc", "router_a", ["r6"],
             exact=["pc", "router_a"])
-    if todo:
-        print(f"({todo} student cases waiting for find_route; they do not count as failures)")
 
     print(f"\n{'ALL PASSED' if not _failures else f'{len(_failures)} FAILED'}")
     sys.exit(1 if _failures else 0)
