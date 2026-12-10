@@ -10,6 +10,7 @@ something, or what a form offers, reads these files; it does not name a role, a 
 | `schools.json` | The schools a student can choose at sign-up | `model/schools.py` | `GET /api/signup-options` |
 | `permissions.json` | Who may make each request: open to anyone, any signed-in account, or only some roles | `model/permissions.py` | not sent |
 | `pc_parts.json` | The 18 PC parts (cpu, motherboard, ram, gpu, storage, psu) the PC Build Checker offers, with the specs `check_build` compares | `model/pc_build.py` | `GET /api/pcbuild/parts` |
+| `route_networks.json` | The Route Finder's example networks: each device (id, kind, name, position on the page) and each link between two devices | `model/route.py` | `GET /api/route/networks` |
 | `event_rules.json` | The event lifecycle, what each status allows, who may publish, an event's own roles, features, file kinds and sizes, the check-in code length, the S3 prefix, field size limits | `model/event_rules.py` | `GET /api/event/options` |
 
 Each file is added to this folder in the change that makes its values data. Data files that are not
@@ -184,7 +185,9 @@ never ends up with nothing to choose.
    `python scripts/verify/verify_permissions.py` fails until the two agree. A new route goes in `public` only when it
    is meant for people with no account, and never in `legacy_open`.
 5. **Change a PC part:** edit it in `pc_parts.json`, restart. A part's keys are the ones `check_build` in `model/pc_build.py` reads.
-6. **Run the checks** from the repo root, each against a throwaway database:
+6. **Change a Route Finder network:** edit it in `route_networks.json`, restart. Every link's `a` and `b`
+   must be device ids in the same network; `python scripts/verify_route.py` checks that.
+7. **Run the checks** from the repo root, each against a throwaway database:
    `python scripts/verify/verify_signup_options.py` (what the form is told),
    `python scripts/verify/verify_account_admin.py`,
    `python scripts/verify/verify_activation.py`,

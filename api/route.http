@@ -1,0 +1,79 @@
+# This code was generated using Claude (Anthropic).
+# Route Finder walkthrough (networks, find a route, list, delete).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+# Creates real rows in the selected environment: searches for the account you sign in as.
+# scripts/verify_route.py checks the same requests automatically.
+
+### 1. Authenticate as any active account (expect 200)
+# @name login
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. The example networks (expect 200: {"networks": [...]})
+GET {{baseUrl}}/api/route/networks
+Accept: application/json
+
+### 3. Find a route with nothing broken (expect 201: route pc, router_a, router_b, router_d, server)
+POST {{baseUrl}}/api/route/find
+Content-Type: application/json
+Accept: application/json
+
+{
+  "network": "ring",
+  "start": "pc",
+  "goal": "server",
+  "broken": []
+}
+
+### 4. Break r2 (expect 201: the other way round, pc, router_a, router_c, router_d, server)
+# @name find
+POST {{baseUrl}}/api/route/find
+Content-Type: application/json
+Accept: application/json
+
+{
+  "network": "ring",
+  "start": "pc",
+  "goal": "server",
+  "broken": ["r2"]
+}
+
+### 5. Break both ways (expect 201: route [], found false)
+POST {{baseUrl}}/api/route/find
+Content-Type: application/json
+Accept: application/json
+
+{
+  "network": "ring",
+  "start": "pc",
+  "goal": "server",
+  "broken": ["r2", "r4"]
+}
+
+### 6. A device that is not in the network (expect 400 naming goal)
+POST {{baseUrl}}/api/route/find
+Content-Type: application/json
+Accept: application/json
+
+{
+  "network": "ring",
+  "start": "pc",
+  "goal": "printer"
+}
+
+### 7. Your searches, newest first (expect 200)
+GET {{baseUrl}}/api/route
+Accept: application/json
+
+### 8. Delete the search from step 4 (expect 200)
+DELETE {{baseUrl}}/api/route/{{find.response.body.id}}
+Accept: application/json

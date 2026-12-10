@@ -26,6 +26,7 @@ from model.rfid_tag import RfidTag
 from model.presence_backup import export_presence, import_presence
 from model.training import TrainingSession, export_sessions, import_sessions
 from model.pc_build import PcBuild, export_builds, import_builds  # This code was generated using Claude (Anthropic).
+from model.route import RouteSearch, export_searches, import_searches  # This code was generated using Claude (Anthropic).
 from model.event import Event, EventFile, EventParticipant
 from model.event_backup import export_events, import_events
 from api.request_body import json_object
@@ -64,6 +65,7 @@ MIGRATED_MODELS = {
     'skill_snapshots':          SkillSnapshot,
     'training_sessions':        TrainingSession,
     'pc_builds':                PcBuild,  # This code was generated using Claude (Anthropic).
+    'route_searches':           RouteSearch,  # This code was generated using Claude (Anthropic).
     # Presence system (exported/imported together as one 'presence' bundle,
     # see model/presence_backup.py)
     'presence_schedules':          PresenceSchedule,
@@ -155,6 +157,7 @@ class ExportAllData(Resource):
                 'skill_snapshots': self._export_skill_snapshots(),
                 'training_sessions': export_sessions(),
                 'pc_builds': export_builds(),  # This code was generated using Claude (Anthropic).
+                'route_searches': export_searches(),  # This code was generated using Claude (Anthropic).
                 'presence': export_presence(),
                 'events': export_events(),
             }
@@ -346,6 +349,7 @@ class ImportAllData(Resource):
             'skill_snapshots': {'imported': 0, 'failed': 0, 'errors': []},
             'training_sessions': {'imported': 0, 'failed': 0, 'errors': []},
             'pc_builds': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
+            'route_searches': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
         }
 
         try:
@@ -411,6 +415,10 @@ class ImportAllData(Resource):
             # This code was generated using Claude (Anthropic).
             if 'pc_builds' in data:
                 results['pc_builds'] = import_builds(data['pc_builds'])
+            # Route Finder searches (depend on users; see model/route.py)
+            # This code was generated using Claude (Anthropic).
+            if 'route_searches' in data:
+                results['route_searches'] = import_searches(data['route_searches'])
 
             # 13. Presence system: rooms, schedules, tags, periods, events (depend on users)
             if 'presence' in data:
@@ -1509,6 +1517,44 @@ class ImportPcBuilds(Resource):
         return jsonify({'pc_builds': result, 'message': 'PC builds import complete'})
 
 
+# This code was generated using Claude (Anthropic).
+class ExportRouteSearches(Resource):
+    """Export Route Finder searches (model/route.py)."""
+    @token_required()
+    def get(self):
+        if g.current_user.role != account_types.admin_role():
+            return {'message': 'Admin privileges required'}, 403
+
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 50, type=int)
+        pagination = RouteSearch.query.order_by(RouteSearch.id).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        result = export_searches(pagination.items)
+
+        return jsonify({
+            'route_searches': result,
+            'count': len(result),
+            'total': pagination.total,
+            'page': page,
+            'per_page': per_page,
+            'has_next': pagination.has_next,
+            'has_prev': pagination.has_prev
+        })
+
+
+# This code was generated using Claude (Anthropic).
+class ImportRouteSearches(Resource):
+    """Import Route Finder searches only. Skips searches that already exist."""
+    @token_required()
+    def post(self):
+        if g.current_user.role != account_types.admin_role():
+            return {'message': 'Admin privileges required'}, 403
+
+        data = json_object()
+        result = import_searches(data.get('route_searches', []))
+        return jsonify({'route_searches': result, 'message': 'Route searches import complete'})
+
 # Register endpoints
 class ExportPresence(Resource):
     """Export the presence system's tables as one bundle (model/presence_backup.py)."""
@@ -1584,6 +1630,7 @@ api.add_resource(ExportElementaryLeaderboard, '/elementary_leaderboard')
 api.add_resource(ExportSkillSnapshots, '/skill_snapshots')
 api.add_resource(ExportTrainingSessions, '/training_sessions')
 api.add_resource(ExportPcBuilds, '/pc_builds')  # This code was generated using Claude (Anthropic).
+api.add_resource(ExportRouteSearches, '/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportPresence, '/presence')
 api.add_resource(ExportEvents, '/events')
 
@@ -1603,5 +1650,6 @@ api.add_resource(ImportElementaryLeaderboard, '/import/elementary_leaderboard')
 api.add_resource(ImportSkillSnapshots, '/import/skill_snapshots')
 api.add_resource(ImportTrainingSessions, '/import/training_sessions')
 api.add_resource(ImportPcBuilds, '/import/pc_builds')  # This code was generated using Claude (Anthropic).
+api.add_resource(ImportRouteSearches, '/import/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportPresence, '/import/presence')
 api.add_resource(ImportEvents, '/import/events')
