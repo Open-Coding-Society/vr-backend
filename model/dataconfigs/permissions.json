@@ -220,6 +220,8 @@
     "GET /api/pcbuild/parts",
     "GET /api/persona",
     "GET /api/persona/<int:id>",
+    "GET /api/personalbest/<string:mission_id>",
+    "GET /api/personalbest/missions",
     "POST /api/post",
     "DELETE /api/post/<int:post_id>",
     "GET /api/post/<int:post_id>",

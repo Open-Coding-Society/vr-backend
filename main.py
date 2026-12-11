@@ -40,6 +40,7 @@ from api.rfid_api import rfid_api
 from api.presence_api import presence_api
 from api.training_api import training_api  # OCS VR training sessions and scores
 from api.pc_build_api import pc_build_api  # This code was generated using Claude (Anthropic).
+from api.personal_best_api import personal_best_api  # This code was generated using Claude (Anthropic).
 from api.route_api import route_api  # This code was generated using Claude (Anthropic).
 from api.resources_api import resources_api  # This code was generated using Claude (Anthropic).
 from api.vr_profile_api import vr_profile_api  # This code was generated using Claude (Anthropic).
@@ -114,6 +115,7 @@ app.register_blueprint(rfid_api)  # Register the RFID attendance API
 app.register_blueprint(presence_api)  # Register the generic presence event API
 app.register_blueprint(training_api)  # Register the OCS VR training API
 app.register_blueprint(pc_build_api)  # This code was generated using Claude (Anthropic). PC Build Checker API
+app.register_blueprint(personal_best_api)  # This code was generated using Claude (Anthropic). Personal Best API
 app.register_blueprint(route_api)  # This code was generated using Claude (Anthropic). Route Finder API
 app.register_blueprint(resources_api)  # This code was generated using Claude (Anthropic). Resources scraper API
 app.register_blueprint(vr_profile_api)  # This code was generated using Claude (Anthropic). OCS VR game profiles
