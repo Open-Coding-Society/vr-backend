@@ -1,0 +1,95 @@
+{% extends "layouts/base.html" %}
+{% set project = "First-try predictor" %}
+{# This code was generated using Claude (Anthropic). The page for api/first_try_api.py. #}
+
+{% block body %}
+<div class="container my-5 p-4 text-light bg-dark rounded-3 shadow" style="max-width: 44rem;">
+  <h1 class="h2 mb-3">Will this mission go right the first time?</h1>
+  <p>
+    OCS VR missions teach AP CSP Unit 4 in a headset. This PyTorch model guesses whether a learner will finish
+    a mission on their <strong>first attempt</strong>, from how many missions they have already finished and
+    how many steps the next one has. When the chance is low, the game can offer the hints before the mission
+    starts.
+  </p>
+  <div class="alert alert-warning" role="note">
+    <strong>Practice data.</strong> The model is trained on made-up rows (datasets/first_try_practice.csv),
+    not real players. It holds no names or personal details, and a low chance only means "offer help".
+  </div>
+
+  <form id="first-try-form" class="card bg-dark border-secondary p-4 mb-4" novalidate>
+    <div class="mb-3">
+      <label for="missions_done" class="form-label">Missions the learner has already finished</label>
+      <input id="missions_done" name="missions_done" type="number" class="form-control" min="0" max="100" step="1" value="2" required>
+    </div>
+    <div class="mb-3">
+      <label for="steps" class="form-label">Steps in the next mission</label>
+      <input id="steps" name="steps" type="number" class="form-control" min="1" max="50" step="1" value="8" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Predict</button>
+  </form>
+
+  <div id="result" class="card bg-dark border-secondary p-4 mb-4" aria-live="polite" hidden>
+    <p class="mb-1 text-uppercase small text-secondary">Chance of a first try</p>
+    <p id="chance" class="display-6 mb-2"></p>
+    <p id="meaning" class="mb-0"></p>
+  </div>
+  <div id="error" class="alert alert-danger" role="alert" hidden></div>
+
+  <h2 class="h5 mt-4">How good is the model?</h2>
+  <p id="stats" class="text-secondary">Loading…</p>
+</div>
+
+<script>
+  const form = document.getElementById('first-try-form');
+  const result = document.getElementById('result');
+  const errorBox = document.getElementById('error');
+
+  function showError(message) {
+    result.hidden = true;
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorBox.hidden = true;
+    const body = {
+      missions_done: Number(form.missions_done.value),
+      steps: Number(form.steps.value),
+    };
+    try {
+      const response = await fetch('/api/first-try/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        showError(data.message || `Request failed (${response.status})`);
+        return;
+      }
+      document.getElementById('chance').textContent = `${Math.round(data.chance * 100)}%`
+        + (data.first_try ? ' · likely first try' : ' · offer hints');
+      document.getElementById('meaning').textContent = data.meaning;
+      result.hidden = false;
+    } catch (error) {
+      showError('Could not reach the server.');
+    }
+  });
+
+  fetch('/api/first-try/stats')
+    .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
+    .then(({ ok, data }) => {
+      const stats = document.getElementById('stats');
+      if (!ok) {
+        stats.textContent = data.message;
+        return;
+      }
+      stats.textContent = `Trained on ${data.train_rows} rows, tested on ${data.test_rows} rows it never saw. `
+        + `Train accuracy ${Math.round(data.train_accuracy * 1000) / 10}%, `
+        + `test accuracy ${Math.round(data.test_accuracy * 1000) / 10}%. `
+        + 'The test accuracy is the one that tells you how it will do on new learners.';
+    })
+    .catch(() => { document.getElementById('stats').textContent = 'Could not load the model\'s accuracy.'; });
+</script>
+{% endblock %}
