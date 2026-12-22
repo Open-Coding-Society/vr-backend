@@ -15,9 +15,11 @@ matplotlib
 seaborn
 scikit-learn
 # PyTorch for the first-try model (model/first_try.py). Optional: without it the server runs and
-# /api/first-try answers 503. On Linux plain `torch` is the large CUDA build; a CPU-only server can use
-# pip install torch --index-url https://download.pytorch.org/whl/cpu
-torch
+# /api/first-try answers 503. On Linux plain `torch` is the large CUDA build, and our server has no GPU,
+# so Linux gets the CPU-only build from PyTorch's own index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu; sys_platform == "linux"
+torch; sys_platform != "linux"
 pymysql
 psycopg2-binary
 python_dotenv
