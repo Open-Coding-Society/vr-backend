@@ -20,7 +20,10 @@ Accept: application/json
 
 ### 3. An account that does not exist (expect 404; a real uid sets that account's password to the default)
 POST {{baseUrl}}/api/admin/accounts/no-such-account/reset-password
+Content-Type: application/json
 Accept: application/json
+
+{}
 
 ### 4. A section that does not exist (expect 404; a real id changes that section)
 PUT {{baseUrl}}/api/section

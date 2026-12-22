@@ -5,6 +5,7 @@
   * For every pair of caller and account, the actions listed are the buttons Flask's own User Management
     page (/users/table2) draws, so the website's panel and that page can't drift apart.
   * Only an Admin resets a password. It becomes the default one, and the account's old sign-in stops working.
+    Another website's form can't reset one with an Admin's cookie.
   * Only an Admin edits a section, and a missing, short or repeated value is refused.
 
 Runs against a throwaway SQLite DB, and checksums the real dev DB before and after to prove it was never touched.
@@ -99,11 +100,14 @@ def main():
     # ---- resetting a password
     for uid in ("zz_teacher", "zz_student"):
         c, _ = signed_in(uid)
-        check(f"reset: {uid} is refused with 403", c.post("/api/admin/accounts/zz_mentor/reset-password").status_code == 403)
+        check(f"reset: {uid} is refused with 403", c.post("/api/admin/accounts/zz_mentor/reset-password", json={}).status_code == 403)
     mentor, _ = signed_in("zz_mentor")
     admin, _ = signed_in("zz_admin")
-    check("reset: an account that does not exist is 404", admin.post("/api/admin/accounts/zz_nobody/reset-password").status_code == 404)
-    check("reset: an Admin resets a password", admin.post("/api/admin/accounts/zz_mentor/reset-password").status_code == 200)
+    check("reset: an account that does not exist is 404", admin.post("/api/admin/accounts/zz_nobody/reset-password", json={}).status_code == 404)
+    check("reset: a form sent by another website is refused with 415, even with an Admin's cookie",
+          admin.post("/api/admin/accounts/zz_mentor/reset-password", data={"a": "b"}).status_code == 415
+          and signed_in("zz_mentor")[1] == 200)
+    check("reset: an Admin resets a password", admin.post("/api/admin/accounts/zz_mentor/reset-password", json={}).status_code == 200)
     check("reset: the old password no longer works", signed_in("zz_mentor")[1] == 401)
     check("reset: the default one does", signed_in("zz_mentor", app.config["DEFAULT_PASSWORD"])[1] == 200)
     check("reset: and the account's earlier sign-in is refused", mentor.get("/api/id").status_code == 401)

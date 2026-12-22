@@ -13,7 +13,7 @@ the actions listed here only decide which buttons to show.
 
 Manual requests are in api/admin_panel.http; scripts/verify/verify_admin_panel.py checks every rule here.
 """
-from flask import Blueprint, current_app, g
+from flask import Blueprint, current_app, g, request
 from flask_restful import Api, Resource
 
 from api.authorize import token_required
@@ -79,6 +79,10 @@ class AdminPanelAPI:
     class _ResetPassword(Resource):
         @token_required(account_types.admin_role())
         def post(self, uid):
+            # The sign-in cookie is sent with requests from any website. Another site's form can't send JSON,
+            # and its script needs the CORS check's leave to, so this refuses a reset it tries to make.
+            if not request.is_json:
+                return {'message': 'Send this request as JSON'}, 415
             account = User.query.filter_by(_uid=uid).first()
             if account is None:
                 return {'message': f'User {uid} not found'}, 404
