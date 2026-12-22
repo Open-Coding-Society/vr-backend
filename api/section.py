@@ -1,7 +1,9 @@
 from flask import Blueprint, jsonify, current_app, Response, g
 from flask_restful import Api, Resource # used for REST API building
 from datetime import datetime
+from sqlalchemy.exc import IntegrityError
 import jwt
+from __init__ import db
 from api.authorize import token_required
 from model import account_types
 from model.user import Section
@@ -53,6 +55,25 @@ class SectionAPI:
             # return response, a json list of user dictionaries
             return jsonify(json_ready)
         
+        @token_required(account_types.admin_role())
+        def put(self): # Update method: {"id", "name", "abbreviation"}
+            body = json_object()
+            section = db.session.get(Section, body.get('id')) if isinstance(body.get('id'), int) else None
+            if section is None:
+                return {'message': f'Section {body.get("id")} not found'}, 404
+            name, abbreviation = body.get('name'), body.get('abbreviation')
+            if not isinstance(name, str) or len(name) < 2:
+                return {'message': 'Name is missing, or is less than 2 characters'}, 400
+            if not isinstance(abbreviation, str) or len(abbreviation) < 2:
+                return {'message': 'Section abbreviation is missing, or is less than 2 characters'}, 400
+            section._name, section._abbreviation = name, abbreviation
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                return {'message': f'Section {abbreviation} already exists'}, 400
+            return jsonify(section.read())
+
         @token_required(account_types.admin_role())
         def delete(self): # Delete Method
             body = json_object()
