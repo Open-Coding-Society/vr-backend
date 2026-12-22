@@ -1,0 +1,34 @@
+# The admin panel's accounts walkthrough (the website's /admin/ page).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+
+### 1. Authenticate as an Admin (expect 200)
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. Every account, and what you may do to each (expect 200)
+GET {{baseUrl}}/api/admin/accounts
+Accept: application/json
+
+### 3. An account that does not exist (expect 404; a real uid sets that account's password to the default)
+POST {{baseUrl}}/api/admin/accounts/no-such-account/reset-password
+Accept: application/json
+
+### 4. A section that does not exist (expect 404; a real id changes that section)
+PUT {{baseUrl}}/api/section
+Content-Type: application/json
+Accept: application/json
+
+{
+  "id": 0,
+  "name": "Computer Science Principles",
+  "abbreviation": "CSP"
+}
