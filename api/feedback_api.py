@@ -10,7 +10,7 @@ from api.request_body import json_object
 feedback_api = Blueprint('feedback_api', __name__, url_prefix='/api/feedback')
 api = Api(feedback_api)
 
-GITHUB_REPO = "Open-Coding-Society/pages"  
+GITHUB_REPO = "Open-Coding-Society/vr-game-frontend"  # the OCS VR website
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 
 class FeedbackAPI:
@@ -52,7 +52,7 @@ class FeedbackAPI:
 
             try:
                 response = requests.post(
-                    f"https://api.github.com/repos/Open-Coding-Society/pages/issues",
+                    f"https://api.github.com/repos/{GITHUB_REPO}/issues",
                     headers=headers,
                     json=payload
                 )
@@ -94,20 +94,19 @@ class FeedbackAPI:
                 status = "Unknown"
                 try:
                     if fb.github_issue_url:
-                        # Extract issue number from the URL
-                        parts = fb.github_issue_url.rstrip("/").split("/")
-                        issue_number = parts[-1]
+                        # The saved link says which repo: older feedback opened its issue on pages
+                        issue_path = fb.github_issue_url.rstrip("/").removeprefix("https://github.com/")
 
                         # Call GitHub API to get issue status
                         response = requests.get(
-                            f"https://api.github.com/repos/{GITHUB_REPO}/issues/{issue_number}",
+                            f"https://api.github.com/repos/{issue_path}",
                             headers=headers
                         )
                         if response.status_code == 200:
                             issue_data = response.json()
                             status = issue_data.get("state", "Unknown").capitalize()  # Open or Closed
                         else:
-                            print(f"GitHub issue fetch failed for issue {issue_number}: {response.status_code}")
+                            print(f"GitHub issue fetch failed for {issue_path}: {response.status_code}")
                 except Exception as e:
                     print(f"Error checking issue status: {e}")
 

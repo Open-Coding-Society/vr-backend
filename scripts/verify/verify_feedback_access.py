@@ -6,6 +6,8 @@ GET /api/feedback/user/<uid> decides whose feedback an account may read.
   * GET /api/feedback/user/<uid> needs an account; an account reads its own feedback, an Admin reads anyone's,
     and everyone else gets 403 with none of the other account's feedback in the answer.
   * POST /api/feedback/ is still open to a caller with no account (the feedback form allows "Anonymous").
+  * New feedback opens its issue on the OCS VR website's repo, and an issue's state is read from the repo its
+    saved link names, so feedback sent before the website moved still finds its issue on pages.
 
 Runs against a throwaway SQLite DB, with the GitHub API replaced so nothing is sent, and checksums the real dev DB
 before and after to prove it was never touched.
@@ -110,9 +112,26 @@ def main():
     with mock.patch("api.feedback_api.requests.post", return_value=sent) as github, app.test_client() as c:
         r = c.post("/api/feedback/", json={"title": "Anonymous note", "body": "from nobody", "type": "Other"})
         check("sending feedback: a caller with no account is still accepted", r.status_code == 200 and github.called, str(r.status_code))
+        asked = github.call_args.args[0] if github.called else None
+        check("sending feedback: the issue goes to the website's repo",
+              asked == "https://api.github.com/repos/Open-Coding-Society/vr-game-frontend/issues", str(asked))
     with app.app_context():
         saved = Feedback.query.filter_by(title="Anonymous note").first()
         check("sending feedback: and it is saved as Anonymous", saved is not None and saved.github_username == "Anonymous")
+
+    # ---- an issue's state comes from the repo its saved link names
+    with app.app_context():
+        old = Feedback.query.filter_by(title="Mine").first()
+        old.github_issue_url = "https://github.com/Open-Coding-Society/pages/issues/7"
+        db.session.commit()
+    found = mock.Mock(status_code=200)
+    found.json.return_value = {"state": "closed"}
+    with mock.patch("api.feedback_api.requests.get", return_value=found) as github, app.test_client() as c:
+        login(c, "zz_student")
+        r = c.get("/api/feedback/user/zz_student")
+        asked = github.call_args.args[0] if github.called else None
+        check("an issue's state: older feedback is looked up on pages, where its issue is",
+              asked == "https://api.github.com/repos/Open-Coding-Society/pages/issues/7" and r.get_json()[0]["status"] == "Closed", str(asked))
 
     real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     check("the real dev database was not touched", real_before == real_after)
