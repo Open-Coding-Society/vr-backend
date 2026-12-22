@@ -108,6 +108,7 @@
     "GET /users/table2"
   ],
   "signed_in": [
+    "GET /api/admin/accounts",
     "GET /api/analytics/commits/<string:uid>",
     "GET /api/analytics/github/user",
     "GET /api/analytics/github/user/commits",
@@ -284,6 +285,7 @@
   ],
   "roles": {
     "Admin": [
+      "POST /api/admin/accounts/<string:uid>/reset-password",
       "GET /api/admin/skill-passport/<int:user_id>",
       "GET /api/analytics/github/org/<string:org_name>/repos",
       "GET /api/analytics/github/org/<string:org_name>/users",
@@ -323,6 +325,7 @@
       "DELETE /api/rfid/tags/<string:tag_uid>",
       "DELETE /api/section",
       "POST /api/section",
+      "PUT /api/section",
       "POST /api/snapshot/aurora",
       "POST /api/snapshot/sqlite",
       "DELETE /api/user",
