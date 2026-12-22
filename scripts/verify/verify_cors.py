@@ -22,6 +22,7 @@ ALLOWED = [
     "https://a.b.opencodingsociety.com",
     "https://open-coding-society.github.io",
     "http://localhost:4000",
+    "http://localhost:4500",                              # the OCS VR website (vr-game-frontend) run locally
 ]
 REFUSED = [
     "https://x.opencodingsociety.com.evil.example",       # our name as the start of someone else's
