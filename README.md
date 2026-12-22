@@ -1,3 +1,18 @@
+# OCS VR backend
+
+This is the Flask backend for OCS VR, live at <https://vr-backend.opencodingsociety.com>. It started as a
+copy of the OCS Flask template, which the rest of this README describes. It answers two clients, which share
+its accounts:
+
+| Client | Repo | Signs in with |
+|---|---|---|
+| The VR game | [vr-game](https://github.com/Open-Coding-Society/vr-game) | `POST /api/authenticate`, then the token as a Bearer header |
+| The website | [vr-game-frontend](https://github.com/Open-Coding-Society/vr-game-frontend) | `POST /api/authenticate`, then the token in a cookie |
+
+To run the website against this backend on your computer, start both and open the site at
+`http://localhost:4500` (not `127.0.0.1`, or the browser drops the sign-in cookie). The origins the backend
+accepts are in `allowed_origins` in `__init__.py`; `scripts/verify/verify_cors.py` checks them.
+
 # Introduction
 
 Founded and maintained by John Mortensen, Open Coding Society's Flask project grew from a classroom need: helping students move beyond writing individual programs to building web applications that store data, communicate through APIs, and support real users.
@@ -383,7 +398,7 @@ installed. The S3 lines in `.env` are optional.
 ### Feedback Operations
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/feedback/` | Save feedback and open a `[User Feedback]` issue on Open-Coding-Society/pages |
+| POST | `/api/feedback/` | Save feedback and open a `[User Feedback]` issue on Open-Coding-Society/vr-game-frontend |
 | GET | `/api/feedback/all` | All feedback, newest first |
 | GET | `/api/feedback/user/<uid>` | One user's feedback with each GitHub issue's Open/Closed state |
 
