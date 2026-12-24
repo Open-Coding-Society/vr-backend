@@ -57,6 +57,8 @@ IMPORT_ENDPOINTS = {
     'route_searches':         '/api/export/import/route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items':         '/api/export/import/resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles':            '/api/export/import/vr_profiles',  # This code was generated using Claude (Anthropic).
+    'vr_classes':             '/api/export/import/vr_classes',
+    'vr_assignments':         '/api/export/import/vr_assignments',  # after vr_classes: each one needs its class
     'presence':               '/api/export/import/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/import/events',    # one bundle, see model/event_backup.py
 }
@@ -69,6 +71,8 @@ LARGE_DATA_TYPES = {
     'route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles',  # This code was generated using Claude (Anthropic).
+    'vr_classes',
+    'vr_assignments',
 }
 BATCH_SIZE = 50
 
@@ -207,6 +211,10 @@ def read_local_data_from_db():
             from model.vr_profile import export_profiles
             all_data['vr_profiles'] = export_profiles()
             print(f"    Found {len(all_data['vr_profiles'])} VR profiles")
+            from model.vr_assignment import export_assignments, export_classes
+            all_data['vr_classes'] = export_classes()
+            all_data['vr_assignments'] = export_assignments()
+            print(f"    Found {len(all_data['vr_classes'])} VR classes and {len(all_data['vr_assignments'])} VR assignments")
 
             from model.presence_backup import export_presence
             all_data['presence'] = export_presence()
