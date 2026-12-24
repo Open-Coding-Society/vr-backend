@@ -10,7 +10,7 @@ Usage:  python scripts/verify_training.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
 import hashlib, logging, os, socket, sys, tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(REPO)
@@ -45,6 +45,7 @@ def main():
     from sqlalchemy import create_engine
     from main import app, db  # registers every model and blueprint
     from model.user import User
+    from model import training
     from model.training import TrainingSession, initTrainingSessions, utcnow
     with app.app_context():
         db.engines[None] = create_engine(f"sqlite:///{os.path.join(tempfile.mkdtemp(prefix='training-'), 'new.db')}")
@@ -147,6 +148,75 @@ def main():
         check("its start is the completion time less duration_s", took == 60, took)
     r = ada.post("/api/sessions/complete", json=GOOD)
     check("completing without a session_id or a module is a 400", r.status_code == 400 and said(r, "module"), r.get_data(as_text=True)[:100])
+
+    # when it was really played, and how (sent by newer copies of the game only)
+    check("an older game, which sends no times and no mode, is saved as before, with both empty",
+          "played_at" in done and done["played_at"] is None and done["mode"] is None and one["played_at"] is None, done)
+    before_played = rows("ada")
+    with app.app_context():
+        PLAYED = "build_network.switch"
+        now = utcnow().replace(microsecond=0)
+    def iso(moment):
+        return moment.isoformat() + "Z"
+    def near(text, moment, slack=5):
+        return bool(text) and abs((datetime.fromisoformat(text[:-1]) - moment).total_seconds()) <= slack
+    def play(client=ada, **more):
+        return client.post("/api/sessions/complete", json={"module": PLAYED, **GOOD, **more})
+    friday = now - timedelta(days=3)
+    late_sid = ada.post("/api/sessions/start", json={"module": PLAYED}).get_json()["session_id"]
+    r = ada.post("/api/sessions/complete", json={"session_id": late_sid, **GOOD, "played_at": iso(friday), "sent_at": iso(now), "mode": "story"})
+    sent_late = r.get_json() or {}
+    check("a run played offline three days ago keeps when it was played, and how",
+          r.status_code == 200 and near(sent_late.get("played_at"), friday) and sent_late.get("mode") == "story", sent_late)
+    check("completed_at is still when the server got it", near(sent_late.get("completed_at"), now), sent_late.get("completed_at"))
+    check("its start moves to before it was played, by the time it took",
+          near(sent_late.get("started_at"), friday - timedelta(seconds=GOOD["duration_s"])), sent_late.get("started_at"))
+    r = ada.post("/api/sessions/complete", json={"session_id": late_sid, **GOOD, "played_at": iso(now), "sent_at": iso(now), "mode": "free_play"})
+    check("sending it again changes nothing", r.get_json() == sent_late, r.get_data(as_text=True)[:200])
+    for label, off in (("an hour slow", -1), ("an hour fast", 1), ("a year slow", -24 * 365)):
+        wrong = timedelta(hours=off)
+        got = play(played_at=iso(now + wrong - timedelta(minutes=10)), sent_at=iso(now + wrong)).get_json()
+        check(f"a headset clock that is {label} still counts ten minutes ago as ten minutes ago", near(got.get("played_at"), now - timedelta(minutes=10)), got)
+    first = {"played_at": iso(now - timedelta(days=2, hours=1)), "sent_at": iso(now - timedelta(days=2))}
+    retry = play(**{**first, "sent_at": iso(now)}).get_json()
+    check("a retry two days later, with its own sent_at, keeps when it was played", near(retry.get("played_at"), now - timedelta(days=2, hours=1)), retry)
+    got = play(played_at=(friday - timedelta(hours=8)).isoformat() + "-08:00", sent_at=iso(now)).get_json()
+    check("times with an offset are read as UTC", near(got.get("played_at"), friday), got)
+    got = play(played_at=iso(now - timedelta(days=30)), sent_at=iso(now)).get_json()
+    check("30 days waiting is still accepted", near(got.get("played_at"), now - timedelta(days=30)), got)
+    unusable = {"no sent_at": {"played_at": iso(now)}, "no played_at": {"sent_at": iso(now)}, "sent before it was played": {"played_at": iso(now), "sent_at": iso(friday)},
+                "over 30 days waiting": {"played_at": iso(now - timedelta(days=30, seconds=1)), "sent_at": iso(now)}}
+    for label, value in {"no time zone": now.isoformat(), "not a time": "yesterday", "a number": 1766600000, "a list": [iso(now)], "true": True,
+                         "null": None, "year 1": "0001-01-01T00:00:00+14:00", "very long": "9" * 5000}.items():
+        unusable[f"a played_at that is {label}"] = {"played_at": value, "sent_at": iso(now)}
+        unusable[f"a sent_at that is {label}"] = {"played_at": iso(now), "sent_at": value}
+    for label, times in unusable.items():
+        r = play(**times)
+        got = r.get_json() or {}
+        check(f"{label}: the score is saved, and counts as played when it arrived",
+              r.status_code == 201 and got.get("played_at") is None and got.get("score") == GOOD["score"], f"{r.status_code} {str(got)[:200]}")
+    for value in ("arcade", 7, ["story"], None, ""):
+        r = ada.post("/api/sessions/complete", json={"module": PLAYED, **GOOD, "mode": value})
+        check(f"a mode of {value!r} is left out, and the score is still saved", r.status_code == 201 and r.get_json().get("mode") is None, r.get_data(as_text=True)[:120])
+    with app.app_context():
+        row = TrainingSession.find(late_sid)
+        check("played_when() is played_at when there is one, else completed_at",
+              training.played_when(row) == row.played_at and training.played_when(TrainingSession.find(sid)) == TrainingSession.find(sid).completed_at)
+        exported = [s for s in training.export_sessions() if s["session_id"] == late_sid]
+        db.session.delete(row)
+        db.session.commit()
+        old_backup = {k: v for k, v in exported[0].items() if k not in ("played_at", "mode")}
+        training.import_sessions(exported)
+        back = TrainingSession.find(late_sid)
+        check("a backup carries both", back.read() == exported[0], back.read())
+        db.session.delete(back)
+        db.session.commit()
+        stats = training.import_sessions([old_backup])
+        check("a backup from before they existed still restores, with both empty",
+              stats["imported"] == 1 and TrainingSession.find(late_sid).played_at is None and TrainingSession.find(late_sid).mode is None, stats)
+        TrainingSession.query.filter_by(module=PLAYED).delete()
+        db.session.commit()
+    check("(the played_at checks cleaned up after themselves)", rows("ada") == before_played, (rows("ada"), before_played))
 
     # nobody posts for somebody else
     before = rows()
