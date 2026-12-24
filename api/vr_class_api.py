@@ -24,10 +24,12 @@ answered like one that does not exist, so nobody can find out which ids are real
 through /api/sessions (api/training_api.py). Manual requests are in api/vr_class.http;
 scripts/verify_vr_assignments.py checks every rule here.
 """
+import unicodedata
 from functools import wraps
 
 from flask import Blueprint, g, request
 from flask_restful import Api, Resource
+from sqlalchemy.exc import IntegrityError
 
 from __init__ import db
 from api.authorize import token_required
@@ -59,7 +61,13 @@ def staff_only(change):
         if request.method in ('POST', 'PUT') and not request.is_json:
             return {'message': 'Send this request as JSON'}, 415
         try:
-            return change(*args, **kwargs)
+            try:
+                return change(*args, **kwargs)
+            except IntegrityError:
+                # The same change was saved by a request made at the same moment, such as a double click.
+                # The second time round it finds what the other one saved.
+                db.session.rollback()
+                return change(*args, **kwargs)
         except _Refused as reason:
             return {'message': str(reason)}, 400
     return guarded
@@ -74,19 +82,27 @@ def _managed(vr_class):
 
 
 def _find_class(class_id):
-    return _managed(db.session.get(VRClass, class_id))
+    return _managed(VRClass.find(class_id))
 
 
 def _find_assignment(assignment_id):
-    assignment = db.session.get(VRAssignment, assignment_id)
+    assignment = VRAssignment.find(assignment_id)
     if assignment is None or assignment.archived_at is not None or _managed(assignment.vr_class) is None:
         return None
     return assignment
 
 
+def _is_plain(text):
+    """False when text has a character that can't be stored or shown, such as half of an emoji."""
+    return all(unicodedata.category(letter) not in ('Cc', 'Cs') for letter in text)
+
+
 def _read_name(body):
     name = body.get('name')
     name = ' '.join(name.split()) if isinstance(name, str) else ''
+    # At least one letter, digit or sign: some characters are invisible.
+    if not _is_plain(name) or not any(unicodedata.category(letter)[0] in 'LNPS' for letter in name):
+        name = ''
     if not vr_assignment.NAME_MIN <= len(name) <= vr_assignment.NAME_MAX:
         raise _Refused(f'Give the class a name of {vr_assignment.NAME_MIN} to {vr_assignment.NAME_MAX} characters')
     return name
@@ -96,9 +112,10 @@ def _read_note(body):
     note = body.get('note')
     if note is None:
         return ''
-    if not isinstance(note, str) or len(note.strip()) > vr_assignment.NOTE_MAX:
-        raise _Refused(f'The note must be text of at most {vr_assignment.NOTE_MAX} characters')
-    return note.strip()
+    note = note.replace('\r\n', '\n').strip() if isinstance(note, str) else None
+    if note is None or len(note) > vr_assignment.NOTE_MAX or not _is_plain(note.replace('\n', '')):
+        raise _Refused(f'The note must be plain text of at most {vr_assignment.NOTE_MAX} characters')
+    return note
 
 
 def _read_min_score(body):
@@ -121,9 +138,9 @@ def _read_due_at(body):
 
 def _read_uids(value, field, most):
     """A list of uids, each once, in the order they were sent."""
-    if not isinstance(value, list) or not value or not all(isinstance(uid, str) and uid.strip() for uid in value):
+    if not isinstance(value, list) or not value or not all(isinstance(uid, str) and uid for uid in value):
         raise _Refused(f'{field} must be a list with at least one user id')
-    uids = list(dict.fromkeys(uid.strip() for uid in value))
+    uids = list(dict.fromkeys(value))
     if len(uids) > most:
         raise _Refused(f'{field} can have at most {most} user ids at once')
     return uids
@@ -137,7 +154,7 @@ def _read_learners(body, classmates):
     uids = _read_uids(body['learners'], 'learners', vr_assignment.LEARNERS_MAX)
     missing = [uid for uid in uids if uid not in in_class]
     if missing:
-        raise _Refused(f'Not in this class: {", ".join(missing[:5])}')
+        raise _Refused(f'Not in this class: {", ".join(uid if _is_plain(uid) else "?" for uid in missing[:5])}')
     return [in_class[uid] for uid in uids]
 
 
@@ -195,7 +212,7 @@ class VRClassAPI:
                 return _NO_CLASS
             uids = _read_uids(json_object().get('uids'), 'uids', UIDS_MAX)
             # By uid here too: some databases match text without looking at its case.
-            accounts = {user.uid: user for user in User.query.filter(User._uid.in_(uids))}
+            accounts = {user.uid: user for user in User.query.filter(User._uid.in_([uid for uid in uids if _is_plain(uid)]))}
             in_class = {place.user_id for place in vr_class.places}
             answer = {'added': [], 'already': [], 'refused': []}
             for uid in uids:
@@ -243,7 +260,7 @@ class VRClassAPI:
             learners = _read_learners(body, classmates)
             assignment = VRAssignment(vr_class.id, mission_id, g.current_user.id, note=_read_note(body),
                                       min_score=_read_min_score(body), due_at=_read_due_at(body))
-            assignment.give_to(learners, classmates)
+            assignment.give_to(learners)
             db.session.add(assignment)
             db.session.commit()
             return {'assignment': assignment.read(classmates)}, 201
@@ -266,7 +283,7 @@ class VRClassAPI:
             for field, value in changes.items():
                 setattr(assignment, field, value)
             if 'learners' in body:
-                assignment.give_to(learners, classmates)
+                assignment.give_to(learners)
             db.session.commit()
             return {'assignment': assignment.read(classmates)}, 200
 
