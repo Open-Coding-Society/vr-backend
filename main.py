@@ -47,6 +47,7 @@ from api.resources_api import resources_api  # This code was generated using Cla
 from api.vr_profile_api import vr_profile_api  # This code was generated using Claude (Anthropic).
 from api.vr_missions_api import vr_missions_api  # This code was generated using Claude (Anthropic).
 from api.admin_panel_api import admin_panel_api  # The website's admin panel
+from api.vr_class_api import vr_class_api  # OCS VR classes and assignments
 from api.event import event_api
 #from api.announcement import announcement_api ##temporary revert
 
@@ -72,6 +73,7 @@ from model.pc_build import PcBuild  # This code was generated using Claude (Anth
 from model.route import RouteSearch  # This code was generated using Claude (Anthropic).
 from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
 from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
+from model.vr_assignment import VRAssignment, VRClass
 from model.event import Event, EventParticipant, EventFile
 from hacks.jokes import initJokes 
 # from model.announcement import Announcement ##temporary revert
@@ -125,6 +127,7 @@ app.register_blueprint(resources_api)  # This code was generated using Claude (A
 app.register_blueprint(vr_profile_api)  # This code was generated using Claude (Anthropic). OCS VR game profiles
 app.register_blueprint(vr_missions_api)  # This code was generated using Claude (Anthropic). The OCS VR game's missions
 app.register_blueprint(admin_panel_api)  # The accounts part of the website's admin panel
+app.register_blueprint(vr_class_api)  # OCS VR classes and assignments
 app.register_blueprint(event_api)  # Events: the Event Service (api/event.py)
 # app.register_blueprint(announcement_api) ##temporary revert
 
