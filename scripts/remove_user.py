@@ -43,7 +43,7 @@ from model import account_types
 # Rows that only link the user to something: removed with them
 LINKS = {"user_sections", "user_personas", "classroom_student", "presence_room_members", "event_participants",
          "vr_class_learners", "vr_assignment_learners"}
-# Columns that only say who made something others still use: emptied, and the row stays
+# Columns that only say who made something others still use: emptied, and the row stays, also with --also
 MAKERS = {("vr_classes", "owner_id"), ("vr_assignments", "created_by")}
 # Content the user made that goes with them
 CONTENT = {"microblogs"}
@@ -94,7 +94,7 @@ def remove_users(uids, apply=False, also=(), out=print):
                 failed = True
                 continue
             for (t, c), n in sorted(held.items()):
-                if n and (t, c) in MAKERS and t not in also:
+                if n and (t, c) in MAKERS:
                     out(f"  {t}: {n} row(s) stay, with no {c}")
                 elif n and t in removed_with:
                     out(f"  {t}: {n} row(s) {'link them and' if t in LINKS else 'belong to them and'} will be removed")
@@ -103,7 +103,7 @@ def remove_users(uids, apply=False, also=(), out=print):
                 continue
             try:
                 for (t, c), n in sorted(held.items()):
-                    if n and (t, c) in MAKERS and t not in also:
+                    if n and (t, c) in MAKERS:
                         db.session.execute(text(f"UPDATE {quote(t)} SET {quote(c)} = NULL WHERE {quote(c)} = :i"), {"i": user_id})
                     elif n and t in removed_with:
                         db.session.execute(text(f"DELETE FROM {quote(t)} WHERE {quote(c)} = :i"), {"i": user_id})
