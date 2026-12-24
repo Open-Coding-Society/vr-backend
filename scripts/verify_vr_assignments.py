@@ -99,7 +99,8 @@ def main():
     check("a teacher makes a class, with the spaces in its name tidied (201)", r.status_code == 201 and made.get("name") == "Period 1"
           and made.get("owner") == {"uid": "zz_teacher", "name": "Name zz_teacher"} and made.get("learners") == [] and made.get("assignments") == [], said(r))
     room = made.get("id")
-    for label, name in (("missing", None), ("one letter", "a"), ("only spaces", "   "), ("81 characters", "a" * 81), ("a number", 12), ("a list", ["ab"])):
+    for label, name in (("missing", None), ("one letter", "a"), ("only spaces", "   "), ("81 characters", "a" * 81), ("a number", 12), ("a list", ["ab"]),
+                        ("half an emoji", "ab\ud800"), ("only invisible", "\u200b\u200b"), ("a control character", "a\u0000b")):
         r = teacher.post("/api/vr/classes", json={"name": name})
         check(f"a class name that is {label} is a 400 with a reason", r.status_code == 400 and "name" in r.get_json()["message"], said(r))
     r = teacher.put(f"/api/vr/classes/{room}", json={"name": "Period 2"})
@@ -116,6 +117,8 @@ def main():
     for label, uids in (("missing", None), ("empty", []), ("text", "zz_ada"), ("a list with a number", [1]), ("101 long", [f"u{n}" for n in range(101)])):
         r = teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": uids})
         check(f"uids that are {label}: 400", r.status_code == 400, said(r))
+    r = teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": ["\ud800", " zz_ada"]})
+    check("an id with half an emoji, or with a space before it, is no account", len((r.get_json() or {}).get("refused", [])) == 2, said(r))
     r = teacher.delete(f"/api/vr/classes/{room}/learners/zz_mentor")
     check("taking a learner out", r.status_code == 200, said(r))
     r = teacher.delete(f"/api/vr/classes/{room}/learners/zz_mentor")
@@ -140,6 +143,7 @@ def main():
     for label, body in (
             ("no mission", {}), ("an unknown mission", {"mission_id": "build_network.nope"}), ("a mission that is a list", {"mission_id": [SWITCH]}),
             ("a note of 281 characters", {**good, "note": "a" * 281}), ("a note that is a number", {**good, "note": 5}),
+            ("a note with half an emoji", {**good, "note": "\ud800"}), ("a learner with half an emoji", {**good, "learners": ["\ud800"]}),
             ("a score of 101", {**good, "min_score": 101}), ("a score of -1", {**good, "min_score": -1}), ("a score of true", {**good, "min_score": True}),
             ("a score that is text", {**good, "min_score": "70"}), ("a due date with no time zone", {**good, "due_at": "2030-01-15T23:59:00"}),
             ("a due date that is no date", {**good, "due_at": "tomorrow"}), ("a due date that is a number", {**good, "due_at": 5}),
@@ -159,6 +163,9 @@ def main():
     now_has = (r.get_json() or {}).get("assignment", {})
     check("null clears the note and the due date, and a list gives it to those learners", now_has.get("note") == "" and now_has.get("due_at") is None
           and now_has.get("whole_class") is False and now_has.get("learners") == ["zz_bo"], said(r))
+    r = teacher.put(one, json={"note": "First line\r\nsecond \U0001f600"})
+    check("a note keeps its lines and its emoji", r.get_json()["assignment"]["note"] == "First line\nsecond \U0001f600", said(r))
+    teacher.put(one, json={"note": None})
     r = teacher.put(one, json={"note": "changed", "min_score": 500})
     check("a change with one bad field is refused and changes nothing", r.status_code == 400
           and teacher.get(f"/api/vr/classes/{room}").get_json()["class"]["assignments"][0]["note"] == "", said(r))
@@ -188,6 +195,9 @@ def main():
         missing = other.open(path.replace(f"/{room}", "/9999", 1) if "classes" in path else "/api/vr/assignments/9999", method=method, json=body)
         check(f"another teacher gets the same 404 for {method} {path} as for an id that doesn't exist",
               r.status_code == 404 and r.get_json() == missing.get_json(), f"{said(r)} / {said(missing)}")
+    for path in (f"/api/vr/classes/{10 ** 20}", f"/api/vr/classes/{10 ** 20}/results"):
+        check(f"GET {path}: 404", teacher.get(path).status_code == 404)
+    check("an assignment id too large to exist: 404", teacher.delete(f"/api/vr/assignments/{10 ** 20}").status_code == 404)
     check("another teacher's list doesn't have the class", other.get("/api/vr/classes").get_json() == {"classes": []})
     check("nothing changed in all those requests", teacher.get(f"/api/vr/classes/{room}").get_json() == before)
     r = admin.get("/api/vr/classes")
@@ -245,6 +255,12 @@ def main():
             self.started_at, self.completed_at = at, None if score is None else (sent or at)
             self.played_at = None if score is None else at
 
+    class Lost(Run):
+        """A finished run without a score, and maybe without a time."""
+        def __init__(self, at):
+            super().__init__(at, 0, id=9)
+            self.score, self.started_at = None, datetime(2020, 1, 1)
+
     made_at, due = datetime(2027, 1, 10, 10, 0, 0), datetime(2027, 1, 15, 23, 59, 0)
 
     class Work:
@@ -271,6 +287,9 @@ def main():
             ("played offline on time, sent two days late", Work, [Run(due - day, 80, sent=due + 2 * day)], due + 3 * day, ("done", False, 80, 80, 1)),
             ("runs that arrived out of order", Work, [Run(due - second_, 90, sent=due + day, id=2), Run(due + second_, 95, sent=due + second_, id=1)],
              due + 2 * day, ("done", False, 90, 95, 2)),
+            ("a finished run with no score, as an import can bring", Work, [Run(due - day, 60, id=1), Lost(due - day)], due, ("below", False, 60, 60, 2)),
+            ("only a finished run with no score", Work, [Lost(due - day)], due, ("below", False, None, None, 1)),
+            ("a finished run with no time", Work, [Lost(None)], due, ("todo", False, None, None, 0)),
             ("no due date is never late", NoDate, [Run(due + 300 * day, 70)], due + 400 * day, ("done", False, 70, 70, 1))):
         got = vr_assignment.result_of(work, runs, at)
         check(f"status: {label}", tuple(got[k] for k in ("status", "overdue", "score", "best_score", "runs")) == expected, got)
@@ -313,11 +332,39 @@ def main():
     r = teacher.get(f"/api/vr/classes/{room}")
     check("an assignment whose only learner left is not given to everyone", r.get_json()["class"]["assignments"][1]["learners"] == []
           and r.get_json()["class"]["assignments"][1]["whole_class"] is False and len(bo.get("/api/vr/assignments").get_json()["assignments"]) == 1, said(r))
-    teacher.put(f"/api/vr/assignments/{second['id']}", json={"learners": ["zz_bo"]})
     teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": ["zz_ada"]})
     back = ada.get("/api/vr/assignments").get_json()["assignments"]
     check("coming back brings back their assignments and their result", [(line["mission_id"], line["status"]) for line in back] == [(SWITCH, "done"), (ROUTER, "todo")], back)
+    teacher.delete(f"/api/vr/classes/{room}/learners/zz_ada")
+    teacher.put(f"/api/vr/assignments/{second['id']}", json={"learners": ["zz_bo"]})
+    teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": ["zz_ada"]})
+    check("but not one the teacher has since given to somebody else", [line["mission_id"] for line in ada.get("/api/vr/assignments").get_json()["assignments"]] == [SWITCH])
     teacher.put(f"/api/vr/assignments/{second['id']}", json={"learners": ["zz_ada"]})
+
+    # ── A double click: the other request saves the same thing between this one's read and its save ──
+    with app.app_context():
+        cy = User.query.filter_by(_uid="zz_cy").first().id
+        db.session.remove()
+    failures = []
+    real_commit = db.session.commit
+
+    def clash_once():
+        """A commit that fails the way the database does when another request saved the same row first."""
+        from sqlalchemy.exc import IntegrityError
+        db.session.commit = real_commit
+        db.session.rollback()
+        db.session.execute(text(f"INSERT INTO vr_class_learners (class_id, user_id, added_at) VALUES ({room}, {cy}, '2027-01-01 00:00:00')"))
+        real_commit()
+        failures.append(1)
+        raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed"))
+    db.session.commit = clash_once
+    try:
+        r = teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": ["zz_cy"]})
+    finally:
+        db.session.commit = real_commit
+    check("adding a learner twice at the same moment: the second one says they are already in", failures == [1] and r.status_code == 200
+          and r.get_json() == {"added": [], "already": ["zz_cy"], "refused": []}, said(r))
+    teacher.delete(f"/api/vr/classes/{room}/learners/zz_cy")
 
     with app.app_context():
         count = TrainingSession.query.count()
@@ -397,6 +444,10 @@ def main():
         check("a class whose owner and learner are gone still comes in, and says who is missing", stats["imported"] == 1 and len(stats["errors"]) == 1, stats)
         stats = import_assignments([{"uuid": "b", "class_uuid": "a", "mission_id": SWITCH, "created_at": "2027-01-01T00:00:00Z", "learners": ["gone"]},
                                     {"uuid": "c", "class_uuid": "none", "mission_id": SWITCH, "created_at": "2027-01-01T00:00:00Z"}])
+        for label, rows in (("not a list", 5), ("a row that isn't one", [5]), ("a score that is text", [{"uuid": "d", "class_uuid": "a", "mission_id": SWITCH,
+                            "created_at": "2027-01-01T00:00:00Z", "min_score": "high"}])):
+            bad = import_assignments(rows)
+            check(f"importing {label} fails and saves nothing", (bad["imported"], bad["failed"]) == (0, 1), bad)
         check("an assignment that doesn't say it is for everyone isn't, and one with no class fails", stats["imported"] == 1 and stats["failed"] == 1
               and VRAssignment.query.filter_by(uuid="b").first().whole_class is False, stats)
 
@@ -436,7 +487,7 @@ def main():
         db.session.commit()
         bo_id = User.query.filter_by(_uid="zz_bo").first().id
     lines = []
-    code = remove_users(["zz_bo", "zz_new"], apply=True, also=("training_sessions",), out=lines.append)
+    code = remove_users(["zz_bo", "zz_new"], apply=True, also=("training_sessions", "vr_classes"), out=lines.append)
     with app.app_context():
         kept = VRClass.query.filter_by(name="Former teacher's").first()
         check("scripts/remove_user.py removes a learner's places, and keeps a former teacher's class with no owner", code == 0
