@@ -25,7 +25,6 @@ through /api/sessions (api/training_api.py). Manual requests are in api/vr_class
 scripts/verify_vr_assignments.py checks every rule here.
 """
 import unicodedata
-from functools import wraps
 
 from flask import Blueprint, g, request
 from flask_restful import Api, Resource
@@ -51,26 +50,24 @@ class _Refused(Exception):
     """A field of the body that can't be used. Its text is the 400's message."""
 
 
-def staff_only(change):
-    """For a route that reads or changes classes: Teachers and Admins only, and a bad field is a 400."""
-    @token_required(account_types.staff_roles())
-    @wraps(change)
-    def guarded(*args, **kwargs):
+class _ClassResource(Resource):
+    """What every route that changes classes shares. Who may use one is on the route itself."""
+
+    def dispatch_request(self, *args, **kwargs):
         # The sign-in cookie is sent with requests from any website. Another site's form can't send JSON,
         # and its script needs the CORS check's leave to, so this refuses a change it tries to make.
         if request.method in ('POST', 'PUT') and not request.is_json:
             return {'message': 'Send this request as JSON'}, 415
         try:
             try:
-                return change(*args, **kwargs)
+                return super().dispatch_request(*args, **kwargs)
             except IntegrityError:
                 # The same change was saved by a request made at the same moment, such as a double click.
                 # The second time round it finds what the other one saved.
                 db.session.rollback()
-                return change(*args, **kwargs)
+                return super().dispatch_request(*args, **kwargs)
         except _Refused as reason:
             return {'message': str(reason)}, 400
-    return guarded
 
 
 def _managed(vr_class):
@@ -87,9 +84,18 @@ def _find_class(class_id):
 
 def _find_assignment(assignment_id):
     assignment = VRAssignment.find(assignment_id)
-    if assignment is None or assignment.archived_at is not None or _managed(assignment.vr_class) is None:
+    if assignment is None or assignment.archived_at is not None or _find_class(assignment.class_id) is None:
         return None
     return assignment
+
+
+def _saved(assignment, classmates):
+    """Saves the assignment and answers with it. It is read before the commit, after which every account
+    would be read again one by one."""
+    db.session.flush()
+    answer = {'assignment': assignment.read(classmates)}
+    db.session.commit()
+    return answer
 
 
 def _is_plain(text):
@@ -160,15 +166,15 @@ def _read_learners(body, classmates):
 
 class VRClassAPI:
 
-    class _Classes(Resource):
-        @staff_only
+    class _Classes(_ClassResource):
+        @token_required(account_types.staff_roles())
         def get(self):
             user = g.current_user
             classes = VRClass.active(None if user.is_admin() else user.id)
             counts = vr_assignment.class_counts(classes)
             return {'classes': [vr_class.read_line(counts) for vr_class in classes]}, 200
 
-        @staff_only
+        @token_required(account_types.staff_roles())
         def post(self):
             user = g.current_user
             name = _read_name(json_object())
@@ -179,13 +185,13 @@ class VRClassAPI:
             db.session.commit()
             return {'class': vr_class.read()}, 201
 
-    class _Class(Resource):
-        @staff_only
+    class _Class(_ClassResource):
+        @token_required(account_types.staff_roles())
         def get(self, class_id):
             vr_class = _find_class(class_id)
             return ({'class': vr_class.read()}, 200) if vr_class else _NO_CLASS
 
-        @staff_only
+        @token_required(account_types.staff_roles())
         def put(self, class_id):
             vr_class = _find_class(class_id)
             if vr_class is None:
@@ -194,7 +200,7 @@ class VRClassAPI:
             db.session.commit()
             return {'class': vr_class.read()}, 200
 
-        @staff_only
+        @token_required(account_types.staff_roles())
         def delete(self, class_id):
             vr_class = _find_class(class_id)
             if vr_class is None:
@@ -203,8 +209,8 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{vr_class.name} is deleted'}, 200
 
-    class _Learners(Resource):
-        @staff_only
+    class _Learners(_ClassResource):
+        @token_required(account_types.staff_roles())
         def post(self, class_id):
             """Add learners by uid. One that can't be added is listed with the reason, and the rest are added."""
             vr_class = _find_class(class_id)
@@ -231,8 +237,8 @@ class VRClassAPI:
             db.session.commit()
             return answer, 200
 
-    class _Learner(Resource):
-        @staff_only
+    class _Learner(_ClassResource):
+        @token_required(account_types.staff_roles())
         def delete(self, class_id, uid):
             vr_class = _find_class(class_id)
             if vr_class is None:
@@ -244,8 +250,8 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{uid} is no longer in {vr_class.name}'}, 200
 
-    class _Assign(Resource):
-        @staff_only
+    class _Assign(_ClassResource):
+        @token_required(account_types.staff_roles())
         def post(self, class_id):
             vr_class = _find_class(class_id)
             if vr_class is None:
@@ -262,11 +268,10 @@ class VRClassAPI:
                                       min_score=_read_min_score(body), due_at=_read_due_at(body))
             assignment.give_to(learners)
             db.session.add(assignment)
-            db.session.commit()
-            return {'assignment': assignment.read(classmates)}, 201
+            return _saved(assignment, classmates), 201
 
-    class _Assignment(Resource):
-        @staff_only
+    class _Assignment(_ClassResource):
+        @token_required(account_types.staff_roles())
         def put(self, assignment_id):
             """Change only the fields that were sent. null clears due_at, and gives it to the whole class for learners."""
             assignment = _find_assignment(assignment_id)
@@ -284,10 +289,9 @@ class VRClassAPI:
                 setattr(assignment, field, value)
             if 'learners' in body:
                 assignment.give_to(learners)
-            db.session.commit()
-            return {'assignment': assignment.read(classmates)}, 200
+            return _saved(assignment, classmates), 200
 
-        @staff_only
+        @token_required(account_types.staff_roles())
         def delete(self, assignment_id):
             assignment = _find_assignment(assignment_id)
             if assignment is None:
@@ -296,8 +300,8 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{assignment.title()} is no longer assigned'}, 200
 
-    class _Results(Resource):
-        @staff_only
+    class _Results(_ClassResource):
+        @token_required(account_types.staff_roles())
         def get(self, class_id):
             vr_class = _find_class(class_id)
             return (vr_assignment.class_results(vr_class), 200) if vr_class else _NO_CLASS
