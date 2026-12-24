@@ -16,7 +16,8 @@ On the server, from the Flask folder:
 
 What is removed with the user, without asking: their microblog posts, and the rows that only link them to
 something (their sections, personas, classrooms they are a student in, presence rooms they are in, events they
-signed up for). An account that owns an event stops the removal, like any other table that holds their rows.
+signed up for, OCS VR classes and assignments they have). A class or assignment they made for others stays, with
+no owner. An account that owns an event stops the removal, like any other table that holds their rows.
 
 It refuses (STOP, nothing changed for that user) when:
   - no user has that uid,
@@ -40,7 +41,10 @@ from main import app, db  # registers every model
 from model import account_types
 
 # Rows that only link the user to something: removed with them
-LINKS = {"user_sections", "user_personas", "classroom_student", "presence_room_members", "event_participants"}
+LINKS = {"user_sections", "user_personas", "classroom_student", "presence_room_members", "event_participants",
+         "vr_class_learners", "vr_assignment_learners"}
+# Columns that only say who made something others still use: emptied, and the row stays
+MAKERS = {("vr_classes", "owner_id"), ("vr_assignments", "created_by")}
 # Content the user made that goes with them
 CONTENT = {"microblogs"}
 
@@ -83,21 +87,25 @@ def remove_users(uids, apply=False, also=(), out=print):
             held = {(t, c): db.session.execute(text(f"SELECT COUNT(*) FROM {quote(t)} WHERE {quote(c)} = :i"), {"i": user_id}).scalar()
                     for t, cols in refs.items() for c in cols}
             removed_with = LINKS | CONTENT | set(also)
-            blocked = {f"{t}.{c}": n for (t, c), n in held.items() if n and t not in removed_with}
+            blocked = {f"{t}.{c}": n for (t, c), n in held.items() if n and t not in removed_with and (t, c) not in MAKERS}
             if blocked:
                 out(f"  STOP: other tables also hold rows for this user: {blocked}. Nothing changed."
                     f" (--also TABLE deletes the user's rows in that table too, if you know what is in it.)")
                 failed = True
                 continue
             for (t, c), n in sorted(held.items()):
-                if n and t in removed_with:
+                if n and (t, c) in MAKERS and t not in also:
+                    out(f"  {t}: {n} row(s) stay, with no {c}")
+                elif n and t in removed_with:
                     out(f"  {t}: {n} row(s) {'link them and' if t in LINKS else 'belong to them and'} will be removed")
             if not apply:
                 out("  DRY RUN: nothing changed. Add --apply to do it for real.")
                 continue
             try:
                 for (t, c), n in sorted(held.items()):
-                    if n and t in removed_with:
+                    if n and (t, c) in MAKERS and t not in also:
+                        db.session.execute(text(f"UPDATE {quote(t)} SET {quote(c)} = NULL WHERE {quote(c)} = :i"), {"i": user_id})
+                    elif n and t in removed_with:
                         db.session.execute(text(f"DELETE FROM {quote(t)} WHERE {quote(c)} = :i"), {"i": user_id})
                 db.session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user_id})
                 db.session.commit()
