@@ -38,8 +38,14 @@ _failures = []
 # The list is exact: a request that is tightened without being added here fails the gate, and so does an entry
 # whose answers do not change.
 HELD_TIGHTER = [
+    "DELETE /api/classrooms/<int:id>",
+    "DELETE /api/classrooms/<int:id>/students/<int:student_id>",
     "GET /api/analytics/github/org/<string:org_name>/repos",
     "GET /api/analytics/github/org/<string:org_name>/users",
+    "GET /api/classrooms/",
+    "GET /api/classrooms/<int:id>",
+    "GET /api/classrooms/<int:id>/students",
+    "GET /api/classrooms/<int:id>/students/<int:student_id>",
     "GET /api/feedback/all",
     "GET /api/feedback/user/<string:uid>",
     "GET /api/groq/health",
@@ -53,12 +59,15 @@ HELD_TIGHTER = [
     "GET /api/study",
     "GET /api/study/stats",
     "GET /uploads/<path:filename>",
+    "POST /api/classrooms/",
+    "POST /api/classrooms/<int:id>/students/<int:student_id>",
     "POST /api/groq",
     "POST /api/groq/analyze",
     "POST /api/groq/chat",
     "POST /api/persona/evaluate-group",
     "POST /api/persona/form-groups",
     "POST /api/study",
+    "PUT /api/classrooms/<int:id>",
     "PUT /update_user/<string:uid>",
 ]
 
