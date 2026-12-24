@@ -18,6 +18,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from __init__ import db
 from model import account_types, training, vr_missions
@@ -31,6 +32,7 @@ NOTE_MAX = 280
 CLASSES_MAX = 50        # active classes one account can own
 LEARNERS_MAX = 300      # learners in one class
 ASSIGNMENTS_MAX = 100   # active assignments in one class
+ID_MAX = 2 ** 63 - 1    # the largest id a database column holds
 
 # How far a learner is with an assignment.
 TODO = 'todo'
@@ -65,6 +67,12 @@ def parse_time(text):
         return _whole_second(moment.astimezone(timezone.utc).replace(tzinfo=None))
     except (ValueError, OverflowError):
         return None
+
+
+def _with_account(places, user):
+    """Reads the places' accounts in one query. An account's sections and personas aren't needed here,
+    and would be read for every one of them."""
+    return selectinload(places).selectinload(user).lazyload('*')
 
 
 class VRClassLearner(db.Model):
@@ -114,6 +122,15 @@ class VRClass(db.Model):
         if owner_id is not None:
             query = query.filter(VRClass.owner_id == owner_id)
         return query.order_by(VRClass.id).all()
+
+    @staticmethod
+    def find(class_id):
+        """The class with this id, its learners' accounts read along with it, or None."""
+        if class_id > ID_MAX:
+            return None
+        return (VRClass.query.filter_by(id=class_id)
+                .options(_with_account(VRClass.places, VRClassLearner.user),
+                         selectinload(VRClass.assignments).selectinload(VRAssignment.places)).first())
 
     def learners(self):
         """The accounts in this class, by name."""
@@ -183,14 +200,17 @@ class VRAssignment(db.Model):
         self.whole_class = True
         self.created_at = now()
 
-    def give_to(self, users, classmates):
-        """Give this to the whole class (users is None) or to these learners of it. The places of
-        accounts that have left the class are kept, for if they come back."""
+    @staticmethod
+    def find(assignment_id):
+        return db.session.get(VRAssignment, assignment_id) if assignment_id <= ID_MAX else None
+
+    def give_to(self, users):
+        """Give this to the whole class (users is None) or to these learners of it, and to nobody else.
+        Someone who only leaves the class keeps their place, for if they come back."""
         self.whole_class = users is None
         chosen = {user.id for user in users or ()}
-        in_class = {user.id for user in classmates}
         for place in list(self.places):
-            if place.user_id in in_class and place.user_id not in chosen:
+            if place.user_id not in chosen:
                 self.places.remove(place)
         held = {place.user_id for place in self.places}
         for user in users or ():
@@ -262,9 +282,10 @@ def result_of(assignment, sessions, at):
     assignment late. score, played_at and saved_at describe that run, or the latest one if none
     reached it; best_score is the best of every counted run.
     """
-    runs = sorted((s for s in sessions if s.status == training.COMPLETED and played_at(s) >= assignment.created_at),
-                  key=lambda s: (played_at(s), s.id))
-    passed = next((s for s in runs if s.score >= assignment.min_score), None)
+    # The API never saves a finished run without a score or a time, but an import can bring one in.
+    runs = sorted((s for s in sessions if s.status == training.COMPLETED and played_at(s) is not None
+                   and played_at(s) >= assignment.created_at), key=lambda s: (played_at(s), s.id))
+    passed = next((s for s in runs if s.score is not None and s.score >= assignment.min_score), None)
     if passed is not None:
         on_time = assignment.due_at is None or played_at(passed) <= assignment.due_at
         status = DONE if on_time else LATE
@@ -274,13 +295,13 @@ def result_of(assignment, sessions, at):
         status = STARTED
     else:
         status = TODO
-    shown = passed or (runs[-1] if runs else None)
+    shown = passed or next((s for s in reversed(runs) if s.score is not None), runs[-1] if runs else None)
     return {
         'assignment_id': assignment.id,
         'status': status,
         'overdue': bool(assignment.due_at and at > assignment.due_at and status not in FINISHED),
         'score': shown.score if shown else None,
-        'best_score': max((s.score for s in runs), default=None),
+        'best_score': max((s.score for s in runs if s.score is not None), default=None),
         'runs': len(runs),
         'played_at': iso(played_at(shown)) if shown else None,
         'saved_at': iso(shown.completed_at) if shown else None,
@@ -347,7 +368,7 @@ def learner_assignments(user):
 
 def export_classes(classes=None):
     if classes is None:
-        classes = VRClass.query.order_by(VRClass.id).all()
+        classes = VRClass.query.options(_with_account(VRClass.places, VRClassLearner.user)).order_by(VRClass.id).all()
     return [{
         'uuid': vr_class.uuid,
         'name': vr_class.name,
@@ -385,7 +406,9 @@ def _import(rows, kind, model, build):
     """Load exported rows. One that is already here (same uuid) is skipped, so importing the same data
     twice adds nothing. build(row, note) makes the row's object, or raises ValueError saying what it lacks."""
     stats = {'imported': 0, 'skipped': 0, 'failed': 0, 'errors': []}
-    for row in rows or []:
+    if not isinstance(rows, list):
+        return {**stats, 'failed': 1, 'errors': [f'{kind}: the data must be a list']}
+    for row in rows:
         try:
             if model.query.filter_by(uuid=row.get('uuid')).first():
                 stats['skipped'] += 1
@@ -408,8 +431,8 @@ def _import(rows, kind, model, build):
 
 def import_classes(rows):
     def build(row, note):
-        if not row.get('name'):
-            raise ValueError('no name')
+        if not isinstance(row.get('name'), str) or not NAME_MIN <= len(row['name']) <= NAME_MAX:
+            raise ValueError('no usable name')
         owner = _user(row.get('owner'))
         vr_class = VRClass(row['name'], owner.id if owner else None)
         for learner in row.get('learners') or []:
@@ -427,9 +450,12 @@ def import_assignments(rows):
         vr_class = VRClass.query.filter_by(uuid=row.get('class_uuid')).first()
         if vr_class is None or not row.get('mission_id'):
             raise ValueError(f"no mission, or no class {row.get('class_uuid')!r}")
+        note_text, min_score = row.get('note') or '', row.get('min_score') or 0
+        if not isinstance(note_text, str) or not isinstance(min_score, int) or not 0 <= min_score <= training.SCORE_MAX:
+            raise ValueError(f"the note or min_score of {row.get('uuid')!r} can't be used")
         author = _user(row.get('created_by'))
         assignment = VRAssignment(vr_class.id, row['mission_id'], author.id if author else None,
-                                  note=row.get('note') or '', min_score=row.get('min_score') or 0,
+                                  note=note_text, min_score=min_score,
                                   due_at=parse_time(row.get('due_at')))
         # Only an exported true means everyone: a missing value must not give it to the whole class.
         assignment.whole_class = row.get('whole_class') is True
