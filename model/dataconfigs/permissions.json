@@ -268,6 +268,7 @@
     "PUT /api/user/section",
     "GET /api/user/skill-passport",
     "POST /api/user/skill-snapshot",
+    "GET /api/vr/assignments",
     "GET /api/vr/missions",
     "GET /api/vr/profile",
     "PUT /api/vr/profile",
@@ -291,6 +292,10 @@
       "GET /api/classrooms/<int:id>/students/<int:student_id>",
       "POST /api/classrooms/<int:id>/students/<int:student_id>",
       "POST /api/event",
+      "POST /api/export/import/vr_assignments",
+      "POST /api/export/import/vr_classes",
+      "GET /api/export/vr_assignments",
+      "GET /api/export/vr_classes",
       "GET /api/feedback/all",
       "POST /api/gemini/summarize-submissions",
       "POST /api/guest/disable",
@@ -335,6 +340,17 @@
       "POST /api/user/<string:uid>/verify",
       "POST /api/user/admin-create",
       "POST /api/users",
+      "DELETE /api/vr/assignments/<int:assignment_id>",
+      "PUT /api/vr/assignments/<int:assignment_id>",
+      "GET /api/vr/classes",
+      "POST /api/vr/classes",
+      "DELETE /api/vr/classes/<int:class_id>",
+      "GET /api/vr/classes/<int:class_id>",
+      "PUT /api/vr/classes/<int:class_id>",
+      "POST /api/vr/classes/<int:class_id>/assignments",
+      "POST /api/vr/classes/<int:class_id>/learners",
+      "DELETE /api/vr/classes/<int:class_id>/learners/<string:uid>",
+      "GET /api/vr/classes/<int:class_id>/results",
       "PUT /update_user/<string:uid>"
     ],
     "Teacher": [
@@ -382,7 +398,18 @@
       "POST /api/user/<string:uid>/deactivate",
       "POST /api/user/<string:uid>/role",
       "POST /api/user/<string:uid>/verify",
-      "POST /api/user/admin-create"
+      "POST /api/user/admin-create",
+      "DELETE /api/vr/assignments/<int:assignment_id>",
+      "PUT /api/vr/assignments/<int:assignment_id>",
+      "GET /api/vr/classes",
+      "POST /api/vr/classes",
+      "DELETE /api/vr/classes/<int:class_id>",
+      "GET /api/vr/classes/<int:class_id>",
+      "PUT /api/vr/classes/<int:class_id>",
+      "POST /api/vr/classes/<int:class_id>/assignments",
+      "POST /api/vr/classes/<int:class_id>/learners",
+      "DELETE /api/vr/classes/<int:class_id>/learners/<string:uid>",
+      "GET /api/vr/classes/<int:class_id>/results"
     ]
   }
 }

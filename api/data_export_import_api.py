@@ -29,6 +29,9 @@ from model.pc_build import PcBuild, export_builds, import_builds  # This code wa
 from model.route import RouteSearch, export_searches, import_searches  # This code was generated using Claude (Anthropic).
 from model.resource_item import ResourceItem, export_items, import_items  # This code was generated using Claude (Anthropic).
 from model.vr_profile import VRProfile, export_profiles, import_profiles  # This code was generated using Claude (Anthropic).
+from model.vr_assignment import (
+    VRAssignment, VRClass, export_assignments, export_classes, import_assignments, import_classes,
+)
 from model.event import Event, EventFile, EventParticipant
 from model.event_backup import export_events, import_events
 from api.request_body import json_object
@@ -70,6 +73,8 @@ MIGRATED_MODELS = {
     'route_searches':           RouteSearch,  # This code was generated using Claude (Anthropic).
     'resource_items':           ResourceItem,  # This code was generated using Claude (Anthropic).
     'vr_profiles':              VRProfile,  # This code was generated using Claude (Anthropic).
+    'vr_classes':               VRClass,
+    'vr_assignments':           VRAssignment,
     # Presence system (exported/imported together as one 'presence' bundle,
     # see model/presence_backup.py)
     'presence_schedules':          PresenceSchedule,
@@ -164,6 +169,8 @@ class ExportAllData(Resource):
                 'route_searches': export_searches(),  # This code was generated using Claude (Anthropic).
                 'resource_items': export_items(),  # This code was generated using Claude (Anthropic).
                 'vr_profiles': export_profiles(),  # This code was generated using Claude (Anthropic).
+                'vr_classes': export_classes(),
+                'vr_assignments': export_assignments(),
                 'presence': export_presence(),
                 'events': export_events(),
             }
@@ -358,6 +365,8 @@ class ImportAllData(Resource):
             'route_searches': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
             'resource_items': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
             'vr_profiles': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
+            'vr_classes': {'imported': 0, 'failed': 0, 'errors': []},
+            'vr_assignments': {'imported': 0, 'failed': 0, 'errors': []},
         }
 
         try:
@@ -435,6 +444,11 @@ class ImportAllData(Resource):
             # This code was generated using Claude (Anthropic).
             if 'vr_profiles' in data:
                 results['vr_profiles'] = import_profiles(data['vr_profiles'])
+            # OCS VR classes (depend on users), then their assignments (see model/vr_assignment.py)
+            if 'vr_classes' in data:
+                results['vr_classes'] = import_classes(data['vr_classes'])
+            if 'vr_assignments' in data:
+                results['vr_assignments'] = import_assignments(data['vr_assignments'])
 
             # 13. Presence system: rooms, schedules, tags, periods, events (depend on users)
             if 'presence' in data:
@@ -1650,6 +1664,46 @@ class ImportVRProfiles(Resource):
         return jsonify({'vr_profiles': result, 'message': 'VR profiles import complete'})
 
 
+def _export_page(model, name, export):
+    """One page of a table, as the migration scripts read it."""
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 50, type=int)
+    pagination = model.query.order_by(model.id).paginate(page=page, per_page=per_page, error_out=False)
+    rows = export(pagination.items)
+    return jsonify({name: rows, 'count': len(rows), 'total': pagination.total, 'page': page, 'per_page': per_page,
+                    'has_next': pagination.has_next, 'has_prev': pagination.has_prev})
+
+
+class ExportVRClasses(Resource):
+    """Export the OCS VR classes with their learners (model/vr_assignment.py)."""
+    @token_required(account_types.admin_role())
+    def get(self):
+        return _export_page(VRClass, 'vr_classes', export_classes)
+
+
+class ImportVRClasses(Resource):
+    """Import OCS VR classes only. Skips a class that is already here."""
+    @token_required(account_types.admin_role())
+    def post(self):
+        result = import_classes(json_object().get('vr_classes', []))
+        return jsonify({'vr_classes': result, 'message': 'VR classes import complete'})
+
+
+class ExportVRAssignments(Resource):
+    """Export the OCS VR assignments with who has them (model/vr_assignment.py)."""
+    @token_required(account_types.admin_role())
+    def get(self):
+        return _export_page(VRAssignment, 'vr_assignments', export_assignments)
+
+
+class ImportVRAssignments(Resource):
+    """Import OCS VR assignments only, after their classes. Skips one that is already here."""
+    @token_required(account_types.admin_role())
+    def post(self):
+        result = import_assignments(json_object().get('vr_assignments', []))
+        return jsonify({'vr_assignments': result, 'message': 'VR assignments import complete'})
+
+
 # Register endpoints
 class ExportPresence(Resource):
     """Export the presence system's tables as one bundle (model/presence_backup.py)."""
@@ -1728,6 +1782,8 @@ api.add_resource(ExportPcBuilds, '/pc_builds')  # This code was generated using 
 api.add_resource(ExportRouteSearches, '/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportResourceItems, '/resource_items')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportVRProfiles, '/vr_profiles')  # This code was generated using Claude (Anthropic).
+api.add_resource(ExportVRClasses, '/vr_classes')
+api.add_resource(ExportVRAssignments, '/vr_assignments')
 api.add_resource(ExportPresence, '/presence')
 api.add_resource(ExportEvents, '/events')
 
@@ -1750,5 +1806,7 @@ api.add_resource(ImportPcBuilds, '/import/pc_builds')  # This code was generated
 api.add_resource(ImportRouteSearches, '/import/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportResourceItems, '/import/resource_items')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportVRProfiles, '/import/vr_profiles')  # This code was generated using Claude (Anthropic).
+api.add_resource(ImportVRClasses, '/import/vr_classes')
+api.add_resource(ImportVRAssignments, '/import/vr_assignments')
 api.add_resource(ImportPresence, '/import/presence')
 api.add_resource(ImportEvents, '/import/events')
