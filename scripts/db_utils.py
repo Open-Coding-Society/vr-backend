@@ -20,7 +20,7 @@ from main import app
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 
-BASE_URL = "https://flask.opencodingsociety.com"
+BASE_URL = "https://vr-backend.opencodingsociety.com"
 AUTH_URL  = f"{BASE_URL}/api/authenticate"
 
 # Credentials loaded from app config
@@ -117,7 +117,7 @@ def local_counts():
     from model.route import RouteSearch  # This code was generated using Claude (Anthropic).
     from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
     from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
-    from model.vr_assignment import VRAssignment, VRClass
+    from model.vr_assignment import VRAssignment, VRAssignmentLearner, VRClass, VRClassLearner
     from main import db
 
     models = {
@@ -133,7 +133,9 @@ def local_counts():
         'resource_items': ResourceItem,  # This code was generated using Claude (Anthropic).
         'vr_profiles': VRProfile,  # This code was generated using Claude (Anthropic).
         'vr_classes': VRClass,
+        'vr_class_learners': VRClassLearner,
         'vr_assignments': VRAssignment,
+        'vr_assignment_learners': VRAssignmentLearner,
     }
     counts = {name: model.query.count() for name, model in models.items()}
     counts['user_sections'] = UserSection.query.count()
