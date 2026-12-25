@@ -1,0 +1,306 @@
+{
+  "_comment": "Made by scripts/make_vr_missions.py from the game's data/modules.json and data/story.json. Don't edit it here: change the game, then run the script.",
+  "game_commit": "7d96997",
+  "missions": [
+    {
+      "id": "build_computer.install_ram",
+      "title": "Install the RAM",
+      "description": "Practice: slide a RAM stick into its slot. Learn to grab, carry and drop parts.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Memory",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_computer.identify_components",
+      "title": "Identify the components",
+      "description": "Find the CPU, memory, storage and input/output parts and put each where it belongs.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Components",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_computer.assemble_system",
+      "title": "Assemble the system",
+      "description": "Build a working computer from its parts, in the order that makes it run.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Assembly",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_computer.execute_task",
+      "title": "Execute a task",
+      "description": "Follow a task as its data moves from storage, to memory, to the CPU.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Data flow",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_computer.add_capacity",
+      "title": "Add processing capacity",
+      "description": "Add a graphics card and see which jobs run faster on a GPU than a CPU.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "CPU vs GPU",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_computer.diagnose_failure",
+      "title": "Diagnose a failure",
+      "description": "A computer won't work. Find the faulty parts and replace them.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Troubleshooting",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_computer.build_your_own",
+      "title": "Build your own PC",
+      "description": "Pick parts from three tiers and build a PC that works.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Compatibility",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_computer.swap_ssd",
+      "title": "Swap in an SSD",
+      "description": "Open a PC with the right tools, take out its old drive and fit a new SSD.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Storage",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_computer.cooler_paste",
+      "title": "Reseat the cooler",
+      "description": "Take off a CPU cooler, clean off the old thermal paste, put on new paste and fit the cooler again.",
+      "module": "build_computer",
+      "module_title": "Build a Computer",
+      "chapter": "irl",
+      "topic": "Cooling",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "setup_pc.unbox",
+      "title": "Unbox the PC",
+      "description": "Lift the tower, monitor, keyboard and mouse out of the box and set each one on the desk.",
+      "module": "setup_pc",
+      "module_title": "Set up a pre-built PC",
+      "chapter": "irl",
+      "topic": "Input and output",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "setup_pc.connect_peripherals",
+      "title": "Connect the monitor, keyboard and mouse",
+      "description": "Run an HDMI cable from the PC to the monitor, and plug the keyboard and mouse into USB ports.",
+      "module": "setup_pc",
+      "module_title": "Set up a pre-built PC",
+      "chapter": "irl",
+      "topic": "Ports and cables",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "setup_pc.power_on",
+      "title": "Plug in power and watch it boot",
+      "description": "Give the tower and the monitor power, plug into the power strip last, then press the power button and watch the PC start up.",
+      "module": "setup_pc",
+      "module_title": "Set up a pre-built PC",
+      "chapter": "irl",
+      "topic": "Power and booting",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "setup_pc.go_online",
+      "title": "Connect to the network",
+      "description": "Run an Ethernet cable from the PC to the router and watch the link light come on.",
+      "module": "setup_pc",
+      "module_title": "Set up a pre-built PC",
+      "chapter": "irl",
+      "topic": "Networks",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_network.connect_two",
+      "title": "Connect two computers",
+      "description": "Join two PCs with one Cat6 cable: the smallest network there is.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Networks",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_network.switch",
+      "title": "Add a switch",
+      "description": "Cable three PCs to a GS108 switch so they can all reach each other.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Networks",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_network.router",
+      "title": "Add a router",
+      "description": "Connect the switch to a router, and the router to the internet.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Networks",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "build_network.send_packets",
+      "title": "Send data and watch the packets",
+      "description": "Send a message from PC A to PC C and watch it travel as numbered packets.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Packets",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_network.interrupt",
+      "title": "Interrupt a connection",
+      "description": "Pull out a cable while packets are flowing, watch them stop, then plug it back in.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Fault tolerance",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_network.redundancy",
+      "title": "Add redundancy",
+      "description": "Add a second path so that cutting a cable between the switches doesn't split the network.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Fault tolerance",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_network.distribute",
+      "title": "Split a workload across machines",
+      "description": "Share 12 render tiles between Mac minis and see how much faster the job gets.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Parallel computing",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_network.server_rack",
+      "title": "Build a mini server rack",
+      "description": "Slide three servers and a switch into a rack, then cable each server to the switch.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Networks",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "build_network.pi_cluster",
+      "title": "A Raspberry Pi cluster",
+      "description": "Cable four Raspberry Pis to a switch, then split a job across all of them.",
+      "module": "build_network",
+      "module_title": "Build a Network",
+      "chapter": "irl",
+      "topic": "Parallel computing",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_challenges.gaming_800",
+      "title": "Challenge: 60 fps for $800",
+      "description": "Build a PC for $800 or less that runs the game at 60 fps or more.",
+      "module": "build_challenges",
+      "module_title": "Build Challenges",
+      "chapter": "",
+      "topic": "Budget",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_challenges.editing_1500",
+      "title": "Challenge: a video editing PC for $1,500",
+      "description": "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
+      "module": "build_challenges",
+      "module_title": "Build Challenges",
+      "chapter": "",
+      "topic": "Budget",
+      "difficulty": "Advanced"
+    },
+    {
+      "id": "build_challenges.cheapest",
+      "title": "Challenge: a working PC for $450",
+      "description": "Build a PC that works for $450 or less.",
+      "module": "build_challenges",
+      "module_title": "Build Challenges",
+      "chapter": "",
+      "topic": "Budget",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "cloud_internet.follow_a_packet",
+      "title": "Follow a packet",
+      "description": "Send one packet from your laptop and watch it hop router by router to the server.",
+      "module": "cloud_internet",
+      "module_title": "The Internet",
+      "chapter": "cloud",
+      "topic": "How the internet works",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "cloud_internet.addresses_dns",
+      "title": "IP addresses and DNS",
+      "description": "Look up a name at the DNS server to get its IP address, then send the packet there.",
+      "module": "cloud_internet",
+      "module_title": "The Internet",
+      "chapter": "cloud",
+      "topic": "How the internet works",
+      "difficulty": "Beginner"
+    },
+    {
+      "id": "cloud_internet.routing",
+      "title": "Route around a broken path",
+      "description": "A link on the way to the server is broken. Add a link through another router so packets get round it.",
+      "module": "cloud_internet",
+      "module_title": "The Internet",
+      "chapter": "cloud",
+      "topic": "Routing",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "cloud_parallel.rebuild_route",
+      "title": "Rebuild a route when a link fails",
+      "description": "There's only one path to the server. Add a second one, so a link can fail and packets still get through.",
+      "module": "cloud_parallel",
+      "module_title": "Parallel Computing",
+      "chapter": "cloud",
+      "topic": "Fault tolerance",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "cloud_parallel.split_job",
+      "title": "Split a job across servers",
+      "description": "Hand 12 jobs out to the servers and compare one server's time with all of them working at once.",
+      "module": "cloud_parallel",
+      "module_title": "Parallel Computing",
+      "chapter": "cloud",
+      "topic": "Parallel computing",
+      "difficulty": "Advanced"
+    }
+  ]
+}
