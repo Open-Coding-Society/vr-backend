@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Verify who may use the class routes (api/classroom_api.py): Teachers and Admins only.
 
-Those routes answer with the names of a class's students, so permissions.json keeps every one of them to staff.
+Those routes answer with the names of a class's students, so permissions.json keeps them to staff. Making a class
+is the one that stays under signed_in there: the route itself already refused everyone else.
 A student, a mentor, a guest and a signed-out visitor are refused by each route, also when the student is in the class.
 A Teacher can still make a class, add a student and read the class.
 
