@@ -4,8 +4,10 @@
 GET /api/user answers with every account, so permissions.json keeps it to Teachers and Admins. This checks that a
 student, a mentor, a guest and a signed-out visitor are refused, and that what they do need still works: signing up,
 signing in, reading their own account and changing it.
+Signing up with a user ID that is taken (POST /api/user) must say so and nothing else about that account
+(api/signup_guard.py), while an Admin's bulk sign-up can still give sections to people who have one.
 Then it asks every route that can be read, as each of them, about a classmate who has posted, scored and studied, and
-looks in each answer for that classmate's email, student ID, grades, exam scores or password. It also checks that
+looks in each answer for that classmate's email, student ID, grades, exam scores, section or password. It also checks that
 opening the home page and editing an account write no such details to the log.
 
 Runs against a throwaway SQLite DB with the network off, and checksums the real dev DB before and after.
@@ -27,6 +29,7 @@ PEOPLE = (("zz_admin", "Admin"), ("zz_teacher", "Teacher"), ("zz_student", "User
           ("zz_mentor", "Mentor"), ("zz_guest", "Guest"))
 NOT_STAFF = ("zz_student", "zz_mentor", "zz_guest", None)
 # The classmate's details, each a word found nowhere else.
+SECTION = "ZZSECTION"
 SECRETS = {"email": "zzmail@example.invalid", "student ID": "zzsid4711", "grades": "zzgrades", "exam scores": "zzexam"}
 _failures = []
 
@@ -58,7 +61,7 @@ def main():
     with app.app_context():
         db.engines[None] = create_engine(f"sqlite:///{os.path.join(tempfile.mkdtemp(prefix='privacy-'), 'new.db')}")
     import main  # noqa: F401  registers every model and blueprint
-    from model.user import User
+    from model.user import Section, User
     app.config["TESTING"] = True
     app.config["PROPAGATE_EXCEPTIONS"] = False  # a route that breaks answers 500, as on the server
     logging.disable(logging.CRITICAL)
@@ -74,8 +77,12 @@ def main():
         classmate = User.query.filter_by(_uid="zz_classmate").first()
         classmate.update({"email": SECRETS["email"], "sid": SECRETS["student ID"], "grade_data": {"grade": SECRETS["grades"]},
                           "ap_exam": {"predicted_score": SECRETS["exam scores"]}})
+        db.session.add(Section(name="A section only the classmate is in", abbreviation=SECTION))
+        db.session.add(Section(name="A section for the bulk sign-up", abbreviation="ZZBULK"))
+        db.session.commit()
+        classmate.add_section(Section.query.filter_by(_abbreviation=SECTION).first())
         ids = {account.uid: account.id for account in User.query.all()}
-        secret_words = {**SECRETS, "password": classmate._password}
+        secret_words = {**SECRETS, "password": classmate._password, "section": SECTION}
 
     def client_for(uid):
         client = app.test_client()
@@ -116,6 +123,59 @@ def main():
                                                      "sid": "12345", "school": "Unknown"})
     check("a new account can sign up", r.status_code == 200 and r.get_json()["uid"] == "zz_new", f"{r.status_code} {r.get_data(as_text=True)[:120]}")
 
+    # ── Signing up with somebody else's user ID ──
+    def account(uid):
+        with app.app_context():
+            user = User.query.filter_by(_uid=uid).first()
+            details = None if user is None else (user.name, user.email, user.sid, user._password, user.role, str(user.grade_data),
+                                                 str(user.ap_exam), sorted(section.abbreviation for section in user.sections))
+            people = User.query.count()
+            db.session.remove()
+            return details, people
+
+    before = account("zz_classmate")
+    taken = {"name": "Somebody Else", "uid": "zz_classmate", "password": PASSWORD}
+    tries = {"a plain sign-up": taken, "a sign-up with every field": {**taken, "email": "other@example.invalid", "sid": "1", "school": "Unknown", "class": ["CSP"]},
+             "a guest's sign-up": {**taken, "accountType": "guest"}, "a mentor's sign-up": {**taken, "accountType": "mentor"},
+             "a sign-up with a user ID and nothing else": {"uid": "zz_classmate"}}
+    with mock.patch("api.user.GitHubUser") as github:
+        github.return_value.get.return_value = ({}, 200)
+        for uid in NOT_STAFF:
+            client = client_for(uid)
+            for what, body in tries.items():
+                r = client.post("/api/user", json=body, headers={"X-Bulk": "1", "Referer": "http://localhost/api/users"})
+                text = r.get_data(as_text=True)
+                check(f"{what} with a taken user ID by {uid or 'a signed-out visitor'}: refused, with nothing about the account",
+                      r.status_code in (403, 409) and set(r.get_json()) == {"message"} and not found_in(text, {**secret_words, "name": before[0][0]}),
+                      f"{r.status_code} {text[:120]}")
+        teacher = client_for("zz_teacher")
+        check("a Teacher opens the Guest Window", teacher.post("/api/guest/window", json={"minutes": 60}).status_code == 200)
+        r = app.test_client().post("/api/user", json={**taken, "accountType": "guest"})
+        check("while the Guest Window is open, a guest's sign-up with a taken user ID shows nothing about the account either",
+              r.status_code == 409 and not found_in(r.get_data(as_text=True), secret_words), f"{r.status_code} {r.get_data(as_text=True)[:120]}")
+        r = app.test_client().post("/api/user", json={**taken, "accountType": ["guest"]})
+        check("nor does one with an account type that isn't text", r.status_code >= 400 and not found_in(r.get_data(as_text=True), secret_words), r.status_code)
+        r = app.test_client().post("/api/user", json=taken)
+        check("it says the user ID is taken (409)", r.status_code == 409 and r.get_json() == {"message": "That user ID is already taken. Log in instead."}, r.get_json())
+        check("the account is as it was, and no account was added", account("zz_classmate") == before)
+        for label, body in (("no user ID", {"name": "No One", "password": PASSWORD}), ("a user ID that is a list", {**taken, "uid": ["zz_classmate"]}),
+                            ("a user ID that is a number", {**taken, "uid": 5}), ("a list", [taken]), ("nothing", None)):
+            r = app.test_client().post("/api/user", json=body)
+            check(f"a sign-up with {label} is refused and shows nothing", r.status_code >= 400 and not found_in(r.get_data(as_text=True), secret_words), r.status_code)
+
+        # An Admin's bulk sign-up meets people who have an account, and gives them their sections
+        people = [{"name": "Name zz_classmate", "uid": "zz_classmate", "sections": [{"abbreviation": "ZZBULK", "year": 2027}]},
+                  {"name": "Bulk Person", "uid": "zz_bulk", "sections": [{"abbreviation": "ZZBULK", "year": 2027}]}]
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = client_for("zz_admin").post("/api/users", json=people)
+        check("an Admin's bulk sign-up works", r.status_code == 200 and r.get_json() == {"errors": []}, f"{r.status_code} {r.get_data(as_text=True)[:160]}")
+        check("it adds a section to somebody who already has an account", account("zz_classmate")[0] == (*before[0][:-1], sorted([SECTION, "ZZBULK"])), account("zz_classmate")[0][-1])
+        check("and makes the account that is new", (account("zz_bulk")[0] or ("",))[-1] == ["ZZBULK"], account("zz_bulk")[0])
+        for uid in NOT_STAFF:
+            r = client_for(uid).post("/api/users", json=people)
+            check(f"{uid or 'a signed-out visitor'} can't use the bulk sign-up", r.status_code == (403 if uid else 401), r.status_code)
+        check("after a bulk sign-up a taken user ID is refused again", app.test_client().post("/api/user", json=taken).status_code == 409)
+
     # ── Every other route that can be read ──
     writer = client_for("zz_classmate")
     made = {
@@ -152,8 +212,10 @@ def main():
                 asked += 1
                 answered += r.status_code == 200
                 seen_classmate = seen_classmate or (r.status_code == 200 and "zz_classmate" in body)
-                leaks += [f"{rule}{' with a query' if query else ''}: {name}" for name in found_in(body, secret_words)]
-        check(f"no route shows {uid or 'a signed-out visitor'} the classmate's email, student ID, grades, exam scores or password",
+                # The list of all sections is open to everyone, for the sign-up page. It doesn't say who is in them.
+                words = {name: word for name, word in secret_words.items() if not (rule == "/api/section" and name == "section")}
+                leaks += [f"{rule}{' with a query' if query else ''}: {name}" for name in found_in(body, words)]
+        check(f"no route shows {uid or 'a signed-out visitor'} the classmate's email, student ID, grades, exam scores, section or password",
               not leaks, "; ".join(leaks))
     check("the routes were found, asked and some of them answered", len(rules) > 100 and asked > 600 and answered > 100, (len(rules), asked, answered))
     check("and some answers were about the classmate, so there was something to find", seen_classmate)
