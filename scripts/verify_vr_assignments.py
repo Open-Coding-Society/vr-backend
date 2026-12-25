@@ -403,6 +403,8 @@ def main():
             client = client_for(uid)
             check(f"{uid or 'a signed-out visitor'} can't export or import {name} ({status})",
                   client.get(f"/api/export/{name}").status_code == status and client.post(f"/api/export/import/{name}", json={name: []}).status_code == status)
+        r = admin.post(f"/api/export/import/{name}", data='{"%s": []}' % name, content_type="text/plain")
+        check(f"importing {name} that isn't sent as JSON: 415", r.status_code == 415, said(r))
     everything = admin.get("/api/export/all").get_json()
     paged = {name: admin.get(f"/api/export/{name}").get_json()[name] for name in ("vr_classes", "vr_assignments")}
     check("export all and the paged exports carry the same classes and assignments", all(everything.get(name) == paged[name] for name in paged)

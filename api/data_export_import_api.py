@@ -1681,10 +1681,19 @@ class ExportVRClasses(Resource):
         return _export_page(VRClass, 'vr_classes', export_classes)
 
 
+def _refuse_other_than_json():
+    """415 for a body that isn't sent as JSON, as another website's form would send it, as api/vr_class_api.py does."""
+    return None if request.is_json else ({'message': 'Send this request as JSON'}, 415)
+
+
 class ImportVRClasses(Resource):
-    """Import OCS VR classes only. Skips a class that is already here."""
+    """Import OCS VR classes only, after the users. Skips a class that is already here, so a learner whose account
+    didn't exist yet when the class came in isn't added by importing it again."""
     @token_required(account_types.admin_role())
     def post(self):
+        refusal = _refuse_other_than_json()
+        if refusal:
+            return refusal
         result = import_classes(json_object().get('vr_classes', []))
         return jsonify({'vr_classes': result, 'message': 'VR classes import complete'})
 
@@ -1697,9 +1706,12 @@ class ExportVRAssignments(Resource):
 
 
 class ImportVRAssignments(Resource):
-    """Import OCS VR assignments only, after their classes. Skips one that is already here."""
+    """Import OCS VR assignments only, after the users and the classes. Skips one that is already here."""
     @token_required(account_types.admin_role())
     def post(self):
+        refusal = _refuse_other_than_json()
+        if refusal:
+            return refusal
         result = import_assignments(json_object().get('vr_assignments', []))
         return jsonify({'vr_assignments': result, 'message': 'VR assignments import complete'})
 
