@@ -316,6 +316,22 @@ def who_is_calling_checks():
     check("the project's own database was not touched", digest() == real_before)
 
 
+def probe_all(modes, **options):
+    """Every call of the project, or the end of this check when some didn't finish.
+
+    A call has TIMEOUT_SECONDS. On a busy computer any route can miss that, and then there is no answer and no
+    decision to compare, which says nothing about who may call it.
+    """
+    records = prober.probe_project(modes, **options)
+    slow = [f'{r["method"]} {r["rule"]} as {r["caller"]} in {r["mode"]}' for r in records if r["status"] == "timeout"]
+    if slow:
+        check(f"every call finished within {prober.TIMEOUT_SECONDS} seconds. Run this check again by itself; if the same route is slow again, look at that route",
+              False, f"{len(slow)}: " + "; ".join(slow[:6]))
+        print("\nstopped: calls that didn't finish can't be compared")
+        sys.exit(1)
+    return records
+
+
 def main():
     small_app_checks()
     who_is_calling_checks()
@@ -323,7 +339,7 @@ def main():
 
     # ---- 2. this project in shadow mode
     inventory = rec.project_inventory()
-    shadow = prober.probe_project(modes, overlay={POLICY: policy(enforce=[])})
+    shadow = probe_all(modes, overlay={POLICY: policy(enforce=[])})
     check(f"shadow mode: every one of {len(shadow)} calls left a decision, and none was enforced",
           len(shadow) > 4000 and all(r["decision"] is not None and not r["decision"].get("enforced") for r in shadow))
     problems = decision_problems(inventory, shadow)
@@ -333,7 +349,7 @@ def main():
           "; ".join(f'{r["method"]} {r["rule"]} {r["caller"]}' for r in would_refuse[:6]))
 
     # ---- 3. enforced for everyone: the gate
-    enforced = prober.probe_project(modes, overlay={POLICY: policy(enforce=everyone())})
+    enforced = probe_all(modes, overlay={POLICY: policy(enforce=everyone())})
     unlisted, not_refused, unchanged = unexpected_changes(shadow, enforced)
     check(f"enforced for everyone: of {len(enforced)} answers, none is different from shadow mode except for the requests in HELD_TIGHTER",
           len(enforced) == len(shadow) and not unlisted, f"{len(unlisted)}: " + "; ".join(unlisted[:6]))
@@ -344,7 +360,7 @@ def main():
 
     committed = json.loads(policy())["enforce"]
     if committed and sorted(committed) != sorted(everyone()):
-        as_committed = prober.probe_project(modes)
+        as_committed = probe_all(modes)
         unlisted, not_refused, _ = unexpected_changes(shadow, as_committed)
         check(f"enforced as the file is committed, for {', '.join(committed)}: of {len(as_committed)} answers, none is different from shadow mode except for the requests in HELD_TIGHTER, which are refused",
               len(as_committed) == len(shadow) and not unlisted and not not_refused, f"{len(unlisted) + len(not_refused)}: " + "; ".join((unlisted + not_refused)[:6]))
