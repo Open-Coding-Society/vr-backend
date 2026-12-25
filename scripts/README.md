@@ -1,6 +1,6 @@
 # scripts/
 
-This file lists the **access-control (RBAC) scripts** and `verify/verify_events.py`: what each one is, why it exists, and
+This file lists the **access-control (RBAC) scripts**, `verify/verify_events.py` and the checks for OCS VR's missions and classes: what each one is, why it exists, and
 when to run it. The older `verify_*.py` and `db_*.py` scripts are not listed here yet; each has its purpose in the docstring
 at the top of the file.
 
@@ -19,9 +19,9 @@ None of these scripts is part of the running app, and nothing in the app imports
 |---|---|
 | `verify/` | The checks: each `verify_*.py` proves one thing about the app and exits 0 when it holds. `run_all.py` runs them all. |
 | `rbac/` | The access-control tools (inventory, prober, reconcile) and the small apps and the labelled list the checks use. |
-| `scripts/` (here) | Tools for running the app and its data: `db_*.py`, `init_posts.py`, `remove_user.py`, `copy_spring_preferences.py`, `venv.sh`, and `old/`. |
+| `scripts/` (here) | Tools for running the app and its data: `db_*.py`, `init_posts.py`, `remove_user.py`, `copy_spring_preferences.py`, `make_vr_missions.py`, `venv.sh`, and `old/`. |
 
-To run every check: `python scripts/verify/run_all.py` (five to six minutes; it names each check as it goes, and shows the end
+To run every check: `python scripts/verify/run_all.py` (eight to ten minutes; it names each check as it goes, and shows the end
 of the output of any that fails). `python scripts/verify/run_all.py permissions cors` runs only the checks with those words
 in their name, and `--list` prints the names.
 
@@ -48,7 +48,8 @@ outside the repo with `--out` and do not commit or post them. With no `--out` th
 
 | Script | What it does | Why it exists | When to run | Takes |
 |---|---|---|---|---|
-| `verify_vr_assignments.py` | Checks OCS VR classes and assignments: who may use each route, how a result is worked out, backup and restore, and deleted accounts. Runs on a throwaway database. | Teachers grade from these results, and students must never see each other's. | After changing `api/vr_class_api.py`, `model/vr_assignment.py` or `model/training.py`. | 30 s |
+| `verify/verify_vr_missions.py` | Checks the list of the VR game's missions, who may read it, and that a damaged list stops the app at startup. Runs on a throwaway database. | Teachers assign from this list, and a wrong ID would never be finished. | After running `make_vr_missions.py`, or changing `model/vr_missions.py`. | 5 s |
+| `verify/verify_vr_assignments.py` | Checks OCS VR classes and assignments: who may use each route, how a result is worked out, backup and restore, and deleted accounts. Runs on a throwaway database. | Teachers grade from these results, and students must never see each other's. | After changing `api/vr_class_api.py`, `model/vr_assignment.py` or `model/training.py`. | 30 s |
 | `verify/verify_account_privacy.py` | Checks that the list of accounts is for Teachers and Admins only and that signing up with a taken user ID shows nothing about its account, and asks every other route a student, mentor, guest or visitor can read, looking for someone else's email, student ID, grades, section or password. Runs on a throwaway database with the network off. | One route that returns whole accounts shows everybody's details. | After adding a route that answers with accounts, or changing `permissions.json`. | 30 s |
 | `verify/verify_classroom_access.py` | Checks that only Teachers and Admins can use the class routes, and that students, mentors, guests and signed-out visitors are refused. Runs on a throwaway database. | The class routes answer with students' names. | After changing `api/classroom_api.py` or its entries in `permissions.json`. | 4 s |
 | `verify/verify_events.py` | Checks the Event Service (`/api/event`) end to end on a throwaway database with the network off: the `event_rules.json` loader, drafts staying private, RSVPs with capacity and a waitlist, QR check-in, files and video links (S3 with a fake client), the backup bundle, the `permissions.json` entries and the error codes, plus an archived event staying read only, two requests for one person at once, the day the clocks change, numbers too big for the database, and links a browser would read differently. 65 numbered checks. | An event's rules only show in a sequence (publish, open registration, fill it, check in), and every refusal must carry the code a page words it by. | After changing `api/event.py`, a `model/event*.py` file or `event_rules.json`, and before merging. | 5 s |

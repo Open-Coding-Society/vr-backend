@@ -15,7 +15,7 @@ Compares the models against the live database, then:
   the full db_init.py + restore workflow to run instead.
 - leaves tables and columns the models no longer use in place, and lists them.
 
-It is the one command to run after a deploy: it decides which path the change needs.
+It is the one command to run for a deploy, with the new image and before it starts: it decides which path the change needs.
 The comparison, backup and checks are shared with db_init.py in db_schema.py, so both
 paths go through the same steps. No row is deleted or rewritten; every pre-existing
 table is re-counted afterwards and the run fails if any lost rows.
