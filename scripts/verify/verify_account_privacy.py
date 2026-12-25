@@ -4,8 +4,9 @@
 GET /api/user answers with every account, so permissions.json keeps it to Teachers and Admins. This checks that a
 student, a mentor, a guest and a signed-out visitor are refused, and that what they do need still works: signing up,
 signing in, reading their own account and changing it.
-Signing up with a user ID that is taken (POST /api/user) must say so and nothing else about that account, also in an
-Admin's bulk sign-up.
+Signing up with a user ID that is taken (POST /api/user and /api/user/guest) must say so and nothing else about that
+account, also in an Admin's bulk sign-up. Every other route that reads a user ID from what it is sent is tried with the
+classmate's: it may show none of those details and change nothing.
 Then it asks every route that can be read, as each of them, about a classmate who has posted, scored and studied, and
 looks in each answer for that classmate's email, student ID, grades, exam scores, section or password. It also checks that
 opening the home page, signing in and editing an account write no such details to the log.
@@ -15,7 +16,7 @@ Runs against a throwaway SQLite DB with the network off, and checksums the real 
 Usage:  python scripts/verify/verify_account_privacy.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
-import contextlib, hashlib, io, logging, os, re, secrets, socket, sys, tempfile, warnings
+import contextlib, hashlib, inspect, io, logging, os, re, secrets, socket, sys, tempfile, warnings
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
@@ -60,6 +61,7 @@ def main():
     app, db = pkg.app, pkg.db
     scratch = tempfile.mkdtemp(prefix="privacy-")
     app.config["GUEST_WINDOW_FILE"] = os.path.join(scratch, "guest_window.json")  # opening the window here opens no real one
+    app.config["UPLOAD_FOLDER"] = os.path.join(scratch, "uploads")
     with app.app_context():
         db.engines[None] = create_engine(f"sqlite:///{os.path.join(scratch, 'new.db')}")
     import main  # noqa: F401  registers every model and blueprint
@@ -179,6 +181,17 @@ def main():
             check(f"{uid or 'a signed-out visitor'} can't use the bulk sign-up", r.status_code == (403 if uid else 401), r.status_code)
         check("after a bulk sign-up a taken user ID is refused again", app.test_client().post("/api/user", json=taken).status_code == 409)
 
+    # ---- The guest sign-up has a route of its own
+    before = account("zz_classmate")
+    for uid in ("zz_teacher", "zz_admin", *NOT_STAFF):
+        client = client_for(uid)
+        for what, body in (("a user ID and a password", {"uid": "zz_classmate", "password": PASSWORD}), ("every field", {**taken, "email": "x@example.invalid", "class": ["CSP"]})):
+            r = client.post("/api/user/guest", json=body)
+            check(f"a guest sign-up with {what}, with a taken user ID, by {uid or 'a signed-out visitor'}: 409 and nothing about the account",
+                  r.status_code == 409 and r.get_json() == {"message": "User ID zz_classmate already exists. Log in with it to come back."},
+                  f"{r.status_code} {r.get_data(as_text=True)[:120]}")
+    check("the account is as it was, and no account was added by a guest sign-up", account("zz_classmate") == before)
+
     # ---- Every other route that can be read
     writer = client_for("zz_classmate")
     made = {
@@ -222,6 +235,40 @@ def main():
               not leaks, "; ".join(leaks))
     check("the routes were found, asked and some of them answered", len(rules) > 100 and asked > 600 and answered > 100, (len(rules), asked, answered))
     check("and some answers were about the classmate, so there was something to find", seen_classmate)
+
+    # ---- Every route that reads a user ID from what it is sent
+    reads_an_id = re.compile(r"""['"](uid|user_id|userId|username|user|github_id)['"]""")
+
+    def handler(rule, method):
+        view = app.view_functions[rule.endpoint]
+        view = getattr(view, "view_class", None) and getattr(view.view_class, method.lower(), None) or view
+        return inspect.getsource(inspect.unwrap(view))
+
+    writes = sorted({(str(rule), method) for rule in app.url_map.iter_rules() for method in rule.methods & {"POST", "PUT", "PATCH"}
+                     if reads_an_id.search(handler(rule, method))})
+    who_is_it = {"uid": "zz_classmate", "username": "zz_classmate", "user": "zz_classmate", "github_id": "zz_classmate",
+                 "user_id": ids["zz_classmate"], "userId": ids["zz_classmate"], "id": ids["zz_classmate"]}
+    bodies = ({"uid": "zz_classmate"}, {"uid": "zz_classmate", "password": PASSWORD + "x"}, {"user_id": ids["zz_classmate"]},
+              {**who_is_it, "name": "Somebody Else", "email": "other@example.invalid", "password": PASSWORD + "x", "role": "Admin"})
+    before = account("zz_classmate")[0]
+    for uid in NOT_STAFF:
+        leaks, changes = [], []
+        for rule, method in writes:
+            client = client_for(uid)  # a new sign-in each time, because one of these signs people out
+            for number, body in enumerate(bodies, 1):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        text = client.open(address(rule), method=method, json=body).get_data(as_text=True)
+                    except Exception:  # a route that needs the network
+                        continue
+                leaks += [f"{method} {rule} (body {number}): {name}" for name in found_in(text, secret_words)]
+            if account("zz_classmate")[0] != before:
+                changes.append(f"{method} {rule}")
+                before = account("zz_classmate")[0]
+        check(f"no route that takes a user ID shows {uid or 'a signed-out visitor'} the classmate's details", not leaks, "; ".join(leaks))
+        check("or changes the classmate's account", not changes, "; ".join(changes))
+    check("those routes were found, both sign-ups among them",
+          len(writes) > 10 and {("/api/user", "POST"), ("/api/user/guest", "POST")} <= set(writes), writes)
 
     # ---- The log
     admin, log = app.test_client(), io.StringIO()
