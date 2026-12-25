@@ -1,0 +1,73 @@
+# The OCS VR classes and assignments walkthrough (the website's /admin/ page, Classes tab).
+# Select the REST Client environment, then send each numbered request top to bottom,
+# checking the expected status in its heading. REST Client keeps the login cookie.
+
+### 1. Authenticate as a Teacher or an Admin (expect 200)
+# @prompt uid Enter your user ID
+# @prompt password Enter your password
+POST {{baseUrl}}/api/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{uid}}",
+  "password": "{{password}}"
+}
+
+### 2. Make a class (expect 201; keep its id for the next requests)
+# @name made
+POST {{baseUrl}}/api/vr/classes
+Content-Type: application/json
+
+{
+  "name": "Test class"
+}
+
+### 3. The classes you manage (expect 200)
+GET {{baseUrl}}/api/vr/classes
+
+### 4. Add learners (expect 200; an id that can't be added is in "refused" with the reason)
+# @prompt learner A learner's user ID
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/learners
+Content-Type: application/json
+
+{
+  "uids": ["{{learner}}", "no-such-account"]
+}
+
+### 5. Assign a mission to the whole class (expect 201)
+# @name assigned
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/assignments
+Content-Type: application/json
+
+{
+  "mission_id": "build_network.switch",
+  "note": "Finish this before the lab",
+  "min_score": 70,
+  "due_at": "2030-01-15T23:59:00Z"
+}
+
+### 6. Clear its due date (expect 200)
+PUT {{baseUrl}}/api/vr/assignments/{{assigned.response.body.assignment.id}}
+Content-Type: application/json
+
+{
+  "due_at": null
+}
+
+### 7. Who is done (expect 200)
+GET {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/results
+
+### 8. A mission the game doesn't have (expect 400)
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/assignments
+Content-Type: application/json
+
+{
+  "mission_id": "build_network.nope"
+}
+
+### 9. Delete the class: it is archived, and no score is lost (expect 200)
+DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}
+
+### 10. What you have been assigned yourself (expect 200; sign in as a learner to see some)
+GET {{baseUrl}}/api/vr/assignments
