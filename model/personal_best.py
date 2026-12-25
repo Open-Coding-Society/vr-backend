@@ -9,23 +9,24 @@ best_by_mission(attempts, mission_id) below, works out that learner's personal b
 
 No new table: Personal Best only reads training_sessions, so backups and migration need nothing new.
 """
-from model.training import COMPLETED, TrainingSession
+from model.training import COMPLETED, TrainingSession, _iso, played_when
 
 
 def attempts_for(user_id):
-    """Every finished mission run of one learner, oldest first, as a list of dicts:
+    """Every finished mission run of one learner, oldest first by when it was played (a run played
+    offline can arrive after a newer one), as a list of dicts:
 
         {"mission": "build_computer.install_ram", "score": 85, "duration_s": 120,
          "tries": 2, "finished_at": "2026-12-09T18:30:00Z"}
     """
     sessions = TrainingSession.query.filter_by(user_id=user_id, status=COMPLETED).all()
-    sessions.sort(key=lambda s: (s.completed_at, s.id))
+    sessions.sort(key=lambda s: (played_when(s), s.id))
     return [{
         'mission': s.module,
         'score': s.score,
         'duration_s': s.duration_s,
         'tries': s.attempts,
-        'finished_at': s.read()['completed_at'],
+        'finished_at': _iso(played_when(s)),
     } for s in sessions]
 
 
