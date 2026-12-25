@@ -6,13 +6,13 @@ account leaves behind, and that a backup brings everything back once.
 Runs the real app against a throwaway SQLite database with the network blocked, and checksums the
 real dev DB before and after to prove it was never touched.
 
-Usage:  python scripts/verify_vr_assignments.py        (from the flask repo root)
+Usage:  python scripts/verify/verify_vr_assignments.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
 import hashlib, logging, os, secrets, socket, subprocess, sys, tempfile, warnings
 from datetime import datetime, timedelta
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "scripts"))
@@ -91,7 +91,7 @@ def main():
     def said(r):
         return f"{r.status_code} {r.get_data(as_text=True)[:200]}"
 
-    # ── Classes ───────────────────────────────────────────────────────────────────────────────
+    # ---- Classes
     r = teacher.get("/api/vr/classes")
     check("a teacher with no class gets an empty list", r.status_code == 200 and r.get_json() == {"classes": []}, said(r))
     r = teacher.post("/api/vr/classes", json={"name": "  Period   1 "})
@@ -127,7 +127,7 @@ def main():
     check("a class lists its learners by name, and whether each is active", [line for line in r.get_json()["class"]["learners"]]
           == [{"uid": "zz_ada", "name": "Name zz_ada", "active": True}, {"uid": "zz_bo", "name": "Name zz_bo", "active": True}], said(r))
 
-    # ── Assignments ───────────────────────────────────────────────────────────────────────────
+    # ---- Assignments
     url = f"/api/vr/classes/{room}/assignments"
     r = teacher.post(url, json={"mission_id": SWITCH, "note": " Before the lab ", "min_score": 70, "due_at": "2030-01-15T16:59:00-07:00"})
     first = (r.get_json() or {}).get("assignment", {})
@@ -174,7 +174,7 @@ def main():
     r = teacher.put(one, json={"learners": None, "min_score": 70, "due_at": "2030-01-15T23:59:00Z", "note": "Before the lab"})
     check("null for learners gives it to the whole class again", r.get_json()["assignment"]["whole_class"] is True, said(r))
 
-    # ── Who may do what ───────────────────────────────────────────────────────────────────────
+    # ---- Who may do what
     staff_routes = [("GET", "/api/vr/classes", None), ("POST", "/api/vr/classes", {"name": "Mine now"}),
                     ("GET", f"/api/vr/classes/{room}", None), ("PUT", f"/api/vr/classes/{room}", {"name": "Taken"}), ("DELETE", f"/api/vr/classes/{room}", None),
                     ("POST", f"/api/vr/classes/{room}/learners", {"uids": ["zz_cy"]}), ("DELETE", f"/api/vr/classes/{room}/learners/zz_bo", None),
@@ -205,11 +205,11 @@ def main():
           "owner": {"uid": "zz_teacher", "name": "Name zz_teacher"}, "learners": 2, "assignments": 2}], said(r))
     for method, path in (("POST", "/api/vr/classes"), ("POST", url), ("PUT", one), ("POST", f"/api/vr/classes/{room}/learners"), ("PUT", f"/api/vr/classes/{room}")):
         r = teacher.open(path, method=method, data='{"name": "From a form"}', content_type="text/plain")
-        check(f"{method} {path} from another site's form (not JSON): 415", r.status_code == 415, said(r))
+        check(f"{method} {path} from another site's form (not JSON): 400", r.status_code == 400, said(r))
     r = teacher.post("/api/vr/classes", data="[1]", content_type="application/json")
     check("a JSON body that isn't an object: 400", r.status_code == 400, said(r))
 
-    # ── What a learner sees, and how a result is worked out ───────────────────────────────────
+    # ---- What a learner sees, and how a result is worked out
     r = ada.get("/api/vr/assignments")
     mine = r.get_json() or {}
     check("a learner gets their assignments, the soonest due first", [line["mission_id"] for line in mine.get("assignments", [])] == [SWITCH, ROUTER]
@@ -309,7 +309,7 @@ def main():
     # This headset's clock is a year slow. Only the two days between playing and sending count.
     wrong = moment - 365 * day
     ada.post("/api/sessions/complete", json={"module": ROUTER, "attempts": 1, "duration_s": 60, "score": 90, "mode": "story",
-             "played_at": vr_assignment.iso(wrong - 2 * day), "sent_at": vr_assignment.iso(wrong)})
+             "played_at": training.iso(wrong - 2 * day), "sent_at": training.iso(wrong)})
     line = results("zz_ada")[second["id"]]
     check("a run played offline in time and sent late is done, whatever the headset's clock says", (line["status"], line["overdue"], line["score"]) == ("done", False, 90)
           and abs(parse_time(line["played_at"]) - (moment - 2 * day)) < timedelta(minutes=5) and abs(parse_time(line["saved_at"]) - moment) < timedelta(minutes=5), line)
@@ -324,7 +324,7 @@ def main():
         db.session.get(VRAssignment, second["id"]).due_at = None
         db.session.commit()
 
-    # ── Leaving, coming back and archiving ────────────────────────────────────────────────────
+    # ---- Leaving, coming back and archiving
     teacher.delete(f"/api/vr/classes/{room}/learners/zz_ada")
     check("someone taken out of the class has nothing assigned", ada.get("/api/vr/assignments").get_json()["assignments"] == [])
     r = teacher.get(f"/api/vr/classes/{room}/results")
@@ -341,7 +341,7 @@ def main():
     check("but not one the teacher has since given to somebody else", [line["mission_id"] for line in ada.get("/api/vr/assignments").get_json()["assignments"]] == [SWITCH])
     teacher.put(f"/api/vr/assignments/{second['id']}", json={"learners": ["zz_ada"]})
 
-    # ── A double click: the other request saves the same thing between this one's read and its save ──
+    # ---- A double click: the other request saves the same thing between this one's read and its save
     with app.app_context():
         cy = User.query.filter_by(_uid="zz_cy").first().id
         db.session.remove()
@@ -386,7 +386,7 @@ def main():
     check("a deleted class is a 404 and not in the list", teacher.get(f"/api/vr/classes/{spare}").status_code == 404
           and len(teacher.get("/api/vr/classes").get_json()["classes"]) == 1)
 
-    # ── Limits ────────────────────────────────────────────────────────────────────────────────
+    # ---- Limits
     limits = (vr_assignment.CLASSES_MAX, vr_assignment.LEARNERS_MAX, vr_assignment.ASSIGNMENTS_MAX)
     try:
         vr_assignment.CLASSES_MAX, vr_assignment.LEARNERS_MAX, vr_assignment.ASSIGNMENTS_MAX = 1, 2, 1
@@ -397,14 +397,14 @@ def main():
     finally:
         vr_assignment.CLASSES_MAX, vr_assignment.LEARNERS_MAX, vr_assignment.ASSIGNMENTS_MAX = limits
 
-    # ── Backup and restore ────────────────────────────────────────────────────────────────────
+    # ---- Backup and restore
     for name in ("vr_classes", "vr_assignments"):
         for uid, status in ((None, 401), ("zz_ada", 403), ("zz_teacher", 403)):
             client = client_for(uid)
             check(f"{uid or 'a signed-out visitor'} can't export or import {name} ({status})",
                   client.get(f"/api/export/{name}").status_code == status and client.post(f"/api/export/import/{name}", json={name: []}).status_code == status)
         r = admin.post(f"/api/export/import/{name}", data='{"%s": []}' % name, content_type="text/plain")
-        check(f"importing {name} that isn't sent as JSON: 415", r.status_code == 415, said(r))
+        check(f"importing {name} that isn't sent as JSON: 400", r.status_code == 400, said(r))
     everything = admin.get("/api/export/all").get_json()
     paged = {name: admin.get(f"/api/export/{name}").get_json()[name] for name in ("vr_classes", "vr_assignments")}
     check("export all and the paged exports carry the same classes and assignments", all(everything.get(name) == paged[name] for name in paged)
@@ -447,13 +447,17 @@ def main():
         stats = import_assignments([{"uuid": "b", "class_uuid": "a", "mission_id": SWITCH, "created_at": "2027-01-01T00:00:00Z", "learners": ["gone"]},
                                     {"uuid": "c", "class_uuid": "none", "mission_id": SWITCH, "created_at": "2027-01-01T00:00:00Z"}])
         for label, rows in (("not a list", 5), ("a row that isn't one", [5]), ("a score that is text", [{"uuid": "d", "class_uuid": "a", "mission_id": SWITCH,
-                            "created_at": "2027-01-01T00:00:00Z", "min_score": "high"}])):
+                            "created_at": "2027-01-01T00:00:00Z", "min_score": "high"}]),
+                            ("a score of true", [{"uuid": "d", "class_uuid": "a", "mission_id": SWITCH, "min_score": True}]),
+                            ("a note that is too long", [{"uuid": "d", "class_uuid": "a", "mission_id": SWITCH, "note": "x" * 281}]),
+                            ("a mission that isn't written like one", [{"uuid": "d", "class_uuid": "a", "mission_id": "Add a switch"}]),
+                            ("a mission that is a number", [{"uuid": "d", "class_uuid": "a", "mission_id": 7}])):
             bad = import_assignments(rows)
             check(f"importing {label} fails and saves nothing", (bad["imported"], bad["failed"]) == (0, 1), bad)
         check("an assignment that doesn't say it is for everyone isn't, and one with no class fails", stats["imported"] == 1 and stats["failed"] == 1
               and VRAssignment.query.filter_by(uuid="b").first().whole_class is False, stats)
 
-    # ── Deleted accounts ──────────────────────────────────────────────────────────────────────
+    # ---- Deleted accounts
     boss = client_for("zz_admin")
     r = boss.get("/api/vr/classes")
     check("a class with no owner shows for an admin", r.status_code == 200 and [c["owner"] for c in r.get_json()["classes"] if c["name"] == "No owner"] == [None], said(r))
@@ -495,7 +499,7 @@ def main():
         check("scripts/remove_user.py removes a learner's places, and keeps a former teacher's class with no owner", code == 0
               and VRClassLearner.query.filter_by(user_id=bo_id).count() == 0 and kept is not None and kept.owner_id is None, "\n".join(lines))
 
-    # ── An old database ───────────────────────────────────────────────────────────────────────
+    # ---- An old database
     path = new_database("old.db")
     with app.app_context():
         db.create_all()

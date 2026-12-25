@@ -4,18 +4,20 @@
 scripts/make_vr_missions.py): the list itself, the functions other code uses, who may read it, and that
 a damaged list stops the app at startup.
 
-Runs the real app against a throwaway SQLite database with the network blocked.
+Runs the real app against a throwaway SQLite database with the network blocked, and checksums the real dev DB before
+and after to prove it was never touched. `python scripts/make_vr_missions.py --check <path to vr-game>` compares the
+list with the game.
 
-Usage:  python scripts/verify_vr_missions.py        (from the flask repo root)
-        python scripts/verify_vr_missions.py <path to a vr-game checkout>   also compares with the game
+Usage:  python scripts/verify/verify_vr_missions.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
-import logging, os, socket, sys, tempfile
+import hashlib, logging, os, socket, sys, tempfile
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
 sys.path.insert(0, REPO)
 os.environ.setdefault("SECRET_KEY", "verify-vr-missions")
+REAL_DB = os.path.join(REPO, "instance", "volumes", "user_management.db")
 PASSWORD = "Verify1!pass"
 _failures = []
 
@@ -26,7 +28,14 @@ def check(label, cond, detail=""):
         _failures.append(label)
 
 
+def sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
 def main():
+    real_before = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
+
     def no_network(*_args, **_kwargs):
         raise OSError("network blocked by verify_vr_missions.py")
     socket.socket.connect = no_network
@@ -65,11 +74,19 @@ def main():
               "an id ending in a new line": [{**good[0], "id": good[0]["id"] + "\n"}], "another module's id": [{**good[0], "module": "cloud"}], "text for a mission": ["x"]}
     for label, data in broken.items():
         try:
-            vr_missions._check(data)
+            vr_missions._check({"missions": data})
             stopped = ""
         except ValueError as why:
             stopped = str(why)
         check(f"a list with {label} stops the app, naming the file", stopped.startswith("vr_missions.json"), stopped)
+
+    for label, data in (("a file with no missions in it", {"game_commit": "x"}), ("a file that is a list", good)):
+        try:
+            vr_missions._check(data)
+            stopped = ""
+        except ValueError as why:
+            stopped = str(why)
+        check(f"{label} stops the app, naming the file", stopped.startswith("vr_missions.json"), stopped)
 
     anonymous = app.test_client()
     r = anonymous.get("/api/vr/missions")
@@ -88,9 +105,8 @@ def main():
     r = client.post("/api/vr/missions", json={})
     check("it can only be read", r.status_code == 405, r.status_code)
 
-    if len(sys.argv) > 1:
-        from scripts.make_vr_missions import read_game
-        check("the list is the same as the game's", read_game(sys.argv[1]) == vr_missions.get_missions(), "run scripts/make_vr_missions.py again")
+    real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
+    check("the real dev database was not touched", real_before == real_after)
 
     print("\n" + ("ALL PASSED" if not _failures else f"{len(_failures)} FAILED"))
     return 1 if _failures else 0

@@ -117,7 +117,7 @@ def main():
     check("section: a caller with no account is refused with 401", app.test_client().put("/api/section", json=good).status_code == 401)
     teacher, _ = signed_in("zz_teacher")
     check("section: a Teacher is refused with 403", teacher.put("/api/section", json=good).status_code == 403)
-    for label, change, status in (("an id that does not exist", {"id": 999}, 404), ("no id", {"id": None}, 404),
+    for label, change, status in (("an id that does not exist", {"id": 999}, 404), ("no id", {"id": None}, 404), ("an id of true", {"id": True}, 404),
                                   ("a one-letter name", {"name": "A"}, 400), ("no abbreviation", {"abbreviation": None}, 400),
                                   ("another section's abbreviation", {"abbreviation": "CSA"}, 400)):
         r = admin.put("/api/section", json={**good, **change})

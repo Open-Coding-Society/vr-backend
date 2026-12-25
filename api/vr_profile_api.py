@@ -11,7 +11,7 @@ The game signs in with /api/authenticate, then:
                         overwritten: the answer is 409 with that newer copy, for the game to merge.
 
 The profile is always the signed-in account's, so nobody can read or change somebody else's.
-Manual requests are in api/vr_profile.http; scripts/verify_vr_profile.py checks every rule here.
+Manual requests are in api/vr_profile.http; scripts/verify/verify_vr_profile.py checks every rule here.
 """
 from flask import Blueprint, g
 from flask_restful import Api, Resource

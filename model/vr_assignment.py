@@ -15,7 +15,6 @@ Every DateTime is UTC without tzinfo and in whole seconds, which is how exact th
 """
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
 
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
@@ -32,7 +31,7 @@ NOTE_MAX = 280
 CLASSES_MAX = 50        # active classes one account can own
 LEARNERS_MAX = 300      # learners in one class
 ASSIGNMENTS_MAX = 100   # active assignments in one class
-ID_MAX = 2 ** 63 - 1    # the largest id a database column holds
+ID_MAX = 2 ** 31 - 1    # the largest id a MySQL INTEGER column holds
 
 # How far a learner is with an assignment.
 TODO = 'todo'
@@ -51,22 +50,9 @@ def now():
     return _whole_second(training.utcnow())
 
 
-def iso(moment):
-    """A stored time as the API sends it, such as 2026-12-24T23:59:00Z."""
-    return moment.isoformat(timespec='seconds') + 'Z' if moment else None
-
-
 def parse_time(text):
-    """A time with Z or an offset as UTC without tzinfo, or None when text is anything else."""
-    if not isinstance(text, str):
-        return None
-    try:
-        moment = datetime.fromisoformat(text.strip().replace('Z', '+00:00'))
-        if moment.tzinfo is None:
-            return None
-        return _whole_second(moment.astimezone(timezone.utc).replace(tzinfo=None))
-    except (ValueError, OverflowError):
-        return None
+    """A time with Z or an offset as UTC without tzinfo, in whole seconds, or None when text is anything else."""
+    return _whole_second(training.read_time(text.strip())) if isinstance(text, str) else None
 
 
 def _with_account(places, user):
@@ -235,10 +221,10 @@ class VRAssignment(db.Model):
             'title': self.title(),
             'note': self.note,
             'min_score': self.min_score,
-            'due_at': iso(self.due_at),
+            'due_at': training.iso(self.due_at),
             'whole_class': self.whole_class,
             'learners': [] if self.whole_class else [user.uid for user in self.given_to(classmates)],
-            'created_at': iso(self.created_at),
+            'created_at': training.iso(self.created_at),
         }
 
 
@@ -303,8 +289,8 @@ def result_of(assignment, sessions, at):
         'score': shown.score if shown else None,
         'best_score': max((s.score for s in runs if s.score is not None), default=None),
         'runs': len(runs),
-        'played_at': iso(played_at(shown)) if shown else None,
-        'saved_at': iso(shown.completed_at) if shown else None,
+        'played_at': training.iso(played_at(shown)) if shown else None,
+        'saved_at': training.iso(shown.completed_at) if shown else None,
     }
 
 
@@ -357,10 +343,10 @@ def learner_assignments(user):
             'title': assignment.title(),
             'note': assignment.note,
             'min_score': assignment.min_score,
-            'due_at': iso(assignment.due_at),
+            'due_at': training.iso(assignment.due_at),
             **{key: result[key] for key in ('status', 'overdue', 'score', 'best_score', 'played_at')},
         })
-    return {'server_time': iso(at), 'assignments': lines}
+    return {'server_time': training.iso(at), 'assignments': lines}
 
 
 # ── Migration (api/data_export_import_api.py and the scripts/db_* scripts) ────────────────────
@@ -373,9 +359,9 @@ def export_classes(classes=None):
         'uuid': vr_class.uuid,
         'name': vr_class.name,
         'owner': vr_class.owner.uid if vr_class.owner else None,
-        'created_at': iso(vr_class.created_at),
-        'archived_at': iso(vr_class.archived_at),
-        'learners': sorted(({'uid': place.user.uid, 'added_at': iso(place.added_at)} for place in vr_class.places),
+        'created_at': training.iso(vr_class.created_at),
+        'archived_at': training.iso(vr_class.archived_at),
+        'learners': sorted(({'uid': place.user.uid, 'added_at': training.iso(place.added_at)} for place in vr_class.places),
                            key=lambda learner: learner['uid']),
     } for vr_class in classes]
 
@@ -389,11 +375,11 @@ def export_assignments(assignments=None):
         'mission_id': assignment.mission_id,
         'note': assignment.note,
         'min_score': assignment.min_score,
-        'due_at': iso(assignment.due_at),
+        'due_at': training.iso(assignment.due_at),
         'whole_class': assignment.whole_class,
         'created_by': assignment.author.uid if assignment.author else None,
-        'created_at': iso(assignment.created_at),
-        'archived_at': iso(assignment.archived_at),
+        'created_at': training.iso(assignment.created_at),
+        'archived_at': training.iso(assignment.archived_at),
         'learners': sorted(place.user.uid for place in assignment.places),
     } for assignment in assignments]
 
@@ -448,13 +434,17 @@ def import_classes(rows):
 def import_assignments(rows):
     def build(row, note):
         vr_class = VRClass.query.filter_by(uuid=row.get('class_uuid')).first()
-        if vr_class is None or not row.get('mission_id'):
+        mission_id = row.get('mission_id')
+        # A mission may have left the game since, but it is still written like one.
+        if (vr_class is None or not isinstance(mission_id, str) or len(mission_id) > training.MODULE_MAX
+                or not training.MODULE_PATTERN.fullmatch(mission_id)):
             raise ValueError(f"no mission, or no class {row.get('class_uuid')!r}")
         note_text, min_score = row.get('note') or '', row.get('min_score') or 0
-        if not isinstance(note_text, str) or not isinstance(min_score, int) or not 0 <= min_score <= training.SCORE_MAX:
+        if (not isinstance(note_text, str) or len(note_text) > NOTE_MAX or not isinstance(min_score, int)
+                or isinstance(min_score, bool) or not 0 <= min_score <= training.SCORE_MAX):
             raise ValueError(f"the note or min_score of {row.get('uuid')!r} can't be used")
         author = _user(row.get('created_by'))
-        assignment = VRAssignment(vr_class.id, row['mission_id'], author.id if author else None,
+        assignment = VRAssignment(vr_class.id, mission_id, author.id if author else None,
                                   note=note_text, min_score=min_score,
                                   due_at=parse_time(row.get('due_at')))
         # Only an exported true means everyone: a missing value must not give it to the whole class.
