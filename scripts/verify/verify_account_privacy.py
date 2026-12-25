@@ -8,7 +8,7 @@ Signing up with a user ID that is taken (POST /api/user) must say so and nothing
 Admin's bulk sign-up.
 Then it asks every route that can be read, as each of them, about a classmate who has posted, scored and studied, and
 looks in each answer for that classmate's email, student ID, grades, exam scores, section or password. It also checks that
-opening the home page and editing an account write no such details to the log.
+opening the home page, signing in and editing an account write no such details to the log.
 
 Runs against a throwaway SQLite DB with the network off, and checksums the real dev DB before and after.
 
@@ -233,6 +233,14 @@ def main():
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         home = admin.get("/").status_code
         edit = admin.put("/update_user/zz_classmate", json={"name": "Name zz_classmate", "password": changed}).status_code
+    signing_in = io.StringIO()
+    with contextlib.redirect_stdout(signing_in), contextlib.redirect_stderr(signing_in):
+        r = app.test_client().post("/api/authenticate", json={"uid": "zz_student", "password": PASSWORD})
+    cookie = next((h for h in r.headers.getlist("Set-Cookie") if h.startswith(app.config["JWT_TOKEN_NAME"] + "=")), "")
+    token = cookie.partition("=")[2].split(";")[0]
+    check("signing in sets the login token as a cookie", r.status_code == 200 and token.count(".") == 2, r.status_code)
+    check("signing in writes neither that token, nor a part of it, nor the password to the log",
+          not any(part in signing_in.getvalue() for part in (*token.split("."), PASSWORD)), f"{len(signing_in.getvalue())} characters written")
     check("the home page and editing an account answer", (home, edit) == (200, 200), (home, edit))
     check("opening the home page doesn't write the visitor's password to the log", own_hash not in log.getvalue())
     check("editing an account doesn't write the new password to the log", changed not in log.getvalue())
