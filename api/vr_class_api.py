@@ -83,10 +83,12 @@ def _find_class(class_id):
 
 
 def _find_assignment(assignment_id):
+    """(assignment, its class) when the signed-in account may manage it and neither is archived, else (None, None)."""
     assignment = VRAssignment.find(assignment_id)
-    if assignment is None or assignment.archived_at is not None or _find_class(assignment.class_id) is None:
-        return None
-    return assignment
+    if assignment is None or assignment.archived_at is not None:
+        return None, None
+    vr_class = _find_class(assignment.class_id)
+    return (assignment, vr_class) if vr_class else (None, None)
 
 
 def _saved(assignment, classmates):
@@ -274,13 +276,13 @@ class VRClassAPI:
         @token_required(account_types.staff_roles())
         def put(self, assignment_id):
             """Change only the fields that were sent. null clears due_at, and gives it to the whole class for learners."""
-            assignment = _find_assignment(assignment_id)
+            assignment, vr_class = _find_assignment(assignment_id)
             if assignment is None:
                 return _NO_ASSIGNMENT
             body = json_object()
             if body.get('mission_id', assignment.mission_id) != assignment.mission_id:
                 raise _Refused("An assignment's mission can't be changed. Delete it and assign the other one")
-            classmates = assignment.vr_class.learners()
+            classmates = vr_class.learners()
             # Every field is read before the first is changed, so a refused request changes nothing.
             changes = {field: read(body) for field, read in
                        (('note', _read_note), ('min_score', _read_min_score), ('due_at', _read_due_at)) if field in body}
@@ -293,7 +295,7 @@ class VRClassAPI:
 
         @token_required(account_types.staff_roles())
         def delete(self, assignment_id):
-            assignment = _find_assignment(assignment_id)
+            assignment, _ = _find_assignment(assignment_id)
             if assignment is None:
                 return _NO_ASSIGNMENT
             assignment.archived_at = vr_assignment.now()
