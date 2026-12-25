@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Verify that nobody but staff can read another person's account details.
+
+GET /api/user answers with every account, so permissions.json keeps it to Teachers and Admins. This checks that a
+student, a mentor, a guest and a signed-out visitor are refused, and that what they do need still works: signing up,
+signing in, reading their own account and changing it.
+Then it asks every route that can be read, as each of them, about a classmate who has posted, scored and studied, and
+looks in each answer for that classmate's email, student ID, grades, exam scores or password. It also checks that
+opening the home page and editing an account write no such details to the log.
+
+Runs against a throwaway SQLite DB with the network off, and checksums the real dev DB before and after.
+
+Usage:  python scripts/verify/verify_account_privacy.py        (from the flask repo root)
+Exit:   0 all checks passed, 1 otherwise.
+"""
+import contextlib, hashlib, io, logging, os, re, secrets, socket, sys, tempfile, warnings
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+os.chdir(REPO)
+sys.path.insert(0, REPO)
+os.environ.setdefault("SECRET_KEY", "verify-account-privacy")
+warnings.filterwarnings("ignore")
+
+REAL_DB = os.path.join(REPO, "instance", "volumes", "user_management.db")
+PASSWORD = "Aa1!" + secrets.token_urlsafe(16)  # new every run; the accounts live only in a throwaway database
+PEOPLE = (("zz_admin", "Admin"), ("zz_teacher", "Teacher"), ("zz_student", "User"), ("zz_classmate", "User"),
+          ("zz_mentor", "Mentor"), ("zz_guest", "Guest"))
+NOT_STAFF = ("zz_student", "zz_mentor", "zz_guest", None)
+# The classmate's details, each a word found nowhere else.
+SECRETS = {"email": "zzmail@example.invalid", "student ID": "zzsid4711", "grades": "zzgrades", "exam scores": "zzexam"}
+_failures = []
+
+
+def check(label, cond, detail=""):
+    print(("PASS  " if cond else "FAIL  ") + label + (f"   [{detail}]" if detail and not cond else ""))
+    if not cond:
+        _failures.append(label)
+
+
+def sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def no_network(*_args, **_kwargs):
+    raise OSError("the network is off in this check")
+
+
+def found_in(body, secret_words):
+    return [name for name, word in secret_words.items() if word in body]
+
+
+def main():
+    real_before = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
+    import __init__ as pkg
+    from sqlalchemy import create_engine
+    app, db = pkg.app, pkg.db
+    with app.app_context():
+        db.engines[None] = create_engine(f"sqlite:///{os.path.join(tempfile.mkdtemp(prefix='privacy-'), 'new.db')}")
+    import main  # noqa: F401  registers every model and blueprint
+    from model.user import User
+    app.config["TESTING"] = True
+    app.config["PROPAGATE_EXCEPTIONS"] = False  # a route that breaks answers 500, as on the server
+    logging.disable(logging.CRITICAL)
+    socket.socket.connect = socket.create_connection = socket.getaddrinfo = no_network
+
+    with app.app_context():
+        db.create_all()
+        for uid, role in PEOPLE:
+            db.session.add(User(name=f"Name {uid}", uid=uid, password=PASSWORD, role=role))
+        db.session.commit()
+        for account in User.query.all():
+            account.activate()
+        classmate = User.query.filter_by(_uid="zz_classmate").first()
+        classmate.update({"email": SECRETS["email"], "sid": SECRETS["student ID"], "grade_data": {"grade": SECRETS["grades"]},
+                          "ap_exam": {"predicted_score": SECRETS["exam scores"]}})
+        ids = {account.uid: account.id for account in User.query.all()}
+        secret_words = {**SECRETS, "password": classmate._password}
+
+    def client_for(uid):
+        client = app.test_client()
+        if uid is not None:
+            status = client.post("/api/authenticate", json={"uid": uid, "password": PASSWORD}).status_code
+            assert status == 200, f"could not sign in as {uid}: {status}"
+        return client
+
+    # ── The list of accounts ──
+    for uid in ("zz_teacher", "zz_admin"):
+        r = client_for(uid).get("/api/user")
+        check(f"{uid} reads the list of accounts", r.status_code == 200 and len(r.get_json()) == len(PEOPLE), r.status_code)
+        check(f"{uid}'s list has no password", secret_words["password"] not in r.get_data(as_text=True))
+    for uid in NOT_STAFF:
+        client, who = client_for(uid), uid or "a signed-out visitor"
+        for url in ("/api/user", "/api/user?page=1", "/api/user?page=1&per_page=200", "/api/user?uid=zz_classmate"):
+            r = client.get(url)
+            check(f"{who} is refused GET {url}", r.status_code == (403 if uid else 401) and "zz_classmate" not in r.get_data(as_text=True),
+                  f"{r.status_code} {r.get_data(as_text=True)[:80]}")
+
+    # ── What everyone still needs ──
+    student = client_for("zz_student")
+    r = student.get("/api/id")
+    check("a student reads their own account", r.status_code == 200 and r.get_json()["uid"] == "zz_student", r.status_code)
+    r = student.put("/api/user", json={"name": "New Name", "grade_data": {"grade": "A"}, "ap_exam": {"last_updated": "2027-01-01"}, "role": "Admin"})
+    check("a student changes their own account", r.status_code == 200 and r.get_json()["name"] == "New Name", r.status_code)
+    own = student.get("/api/id").get_json()
+    check("and reads the saved grades and exam scores back", (own["grade_data"], own["ap_exam"]) == ({"grade": "A"}, {"last_updated": "2027-01-01"}), own)
+    check("but can't change their own role", own["role"] == "User", own["role"])
+    r = student.put("/api/user", json={"uid": "zz_classmate", "name": "Changed"})
+    with app.app_context():
+        check("nor anybody else's account", User.query.filter_by(_uid="zz_classmate").first().name == "Name zz_classmate", r.status_code)
+        db.session.remove()
+    from unittest import mock
+    with mock.patch("api.user.GitHubUser") as github:
+        github.return_value.get.return_value = ({}, 200)
+        r = app.test_client().post("/api/user", json={"name": "Fresh Face", "uid": "zz_new", "password": PASSWORD, "email": "new@example.invalid",
+                                                     "sid": "12345", "school": "Unknown"})
+    check("a new account can sign up", r.status_code == 200 and r.get_json()["uid"] == "zz_new", f"{r.status_code} {r.get_data(as_text=True)[:120]}")
+
+    # ── Every other route that can be read ──
+    writer = client_for("zz_classmate")
+    made = {
+        "a microblog post": writer.post("/api/microblog", json={"content": "Hello from a classmate", "topicPath": "/zz"}),
+        "a post": writer.post("/api/post", json={"content": "A post by a classmate", "pageUrl": "/zz", "pageTitle": "ZZ"}),
+        "a leaderboard score": writer.post("/api/dynamic/leaderboard", json={"payload": {"user": "zz_classmate", "score": 5}}),
+        "a mission score": writer.post("/api/sessions/complete", json={"module": "build_network.switch", "attempts": 1, "duration_s": 5, "score": 80}),
+    }
+    for what, r in made.items():
+        check(f"the classmate made {what}", r.status_code in (200, 201), f"{r.status_code} {r.get_data(as_text=True)[:120]}")
+
+    def address(rule):
+        """The rule with the classmate in it: their ID in the text parts and the numbers named for a user, else the first row."""
+        def fill(match):
+            kind, _, name = match.group(1).rpartition(":")
+            if kind == "int":
+                return str(ids["zz_classmate"]) if "user" in name or "student" in name else "1"
+            return "zz_classmate"
+        return re.sub(r"<([^>]+)>", fill, rule)
+
+    rules = sorted({str(rule) for rule in app.url_map.iter_rules() if "GET" in rule.methods} - {"/logout"})
+    asked = answered = 0
+    seen_classmate = False
+    for uid in NOT_STAFF:
+        client, leaks = client_for(uid), []
+        for rule in rules:
+            for query in ("", f"?userId={ids['zz_classmate']}&uid=zz_classmate&page=1&pagePath=/zz"):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        r = client.get(address(rule) + query)
+                        body = r.get_data(as_text=True)
+                    except Exception:  # a route that needs the network, or a file that isn't there
+                        continue
+                asked += 1
+                answered += r.status_code == 200
+                seen_classmate = seen_classmate or (r.status_code == 200 and "zz_classmate" in body)
+                leaks += [f"{rule}{' with a query' if query else ''}: {name}" for name in found_in(body, secret_words)]
+        check(f"no route shows {uid or 'a signed-out visitor'} the classmate's email, student ID, grades, exam scores or password",
+              not leaks, "; ".join(leaks))
+    check("the routes were found, asked and some of them answered", len(rules) > 100 and asked > 600 and answered > 100, (len(rules), asked, answered))
+    check("and some answers were about the classmate, so there was something to find", seen_classmate)
+
+    # ── The log ──
+    admin, log = app.test_client(), io.StringIO()
+    admin.post("/login", data={"username": "zz_admin", "password": PASSWORD})  # the server's own pages have their own sign-in
+    with app.app_context():
+        own_hash = User.query.filter_by(_uid="zz_admin").first()._password
+        db.session.remove()
+    changed = "Bb2!" + secrets.token_urlsafe(12)
+    with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+        home = admin.get("/").status_code
+        edit = admin.put("/update_user/zz_classmate", json={"name": "Name zz_classmate", "password": changed}).status_code
+    check("the home page and editing an account answer", (home, edit) == (200, 200), (home, edit))
+    check("opening the home page doesn't write the visitor's password to the log", own_hash not in log.getvalue())
+    check("editing an account doesn't write the new password to the log", changed not in log.getvalue())
+
+    real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
+    check("the real dev database was not touched", real_before == real_after)
+
+    print(f"\n{'ALL PASSED' if not _failures else f'{len(_failures)} FAILED'}")
+    sys.exit(1 if _failures else 0)
+
+
+if __name__ == "__main__":
+    main()

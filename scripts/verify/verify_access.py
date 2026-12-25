@@ -58,6 +58,7 @@ HELD_TIGHTER = [
     "GET /api/post/user/<int:user_id>",
     "GET /api/study",
     "GET /api/study/stats",
+    "GET /api/user",
     "GET /uploads/<path:filename>",
     "POST /api/classrooms/<int:id>/students/<int:student_id>",
     "POST /api/groq",

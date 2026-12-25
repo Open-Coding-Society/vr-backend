@@ -237,7 +237,6 @@ def page_not_found(e):
 
 @app.route('/')  # connects default URL to index() function
 def index():
-    print("Home:", current_user)
     return render_template("index.html")
 
 
@@ -308,7 +307,6 @@ def update_user(uid):
 
     # Get the JSON data from the request
     data = request.get_json()
-    print(f"Request Data: {data}")  # Log the incoming data
 
     # Find the user in the database
     user = User.query.filter_by(_uid=uid).first()
