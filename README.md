@@ -554,8 +554,10 @@ default and no `--fill` needs the rebuild. Tables and columns the models no long
 
 On production the web container has no `mysqldump`, so take the dump on the host first and
 pass it in with `--backup-file`; the exact commands are in the migration runbook. A new
-column on an existing table breaks every query of that table until it exists, so run the
-upgrade right after `docker compose up -d --build`, with the dump already taken.
+column on an existing table breaks every query of that table until it exists, so the order is:
+take the dump, build the new image (`docker compose build`), run the upgrade with that image
+(`docker compose run --rm web python scripts/db_upgrade.py --backup-file <dump>`), and only then
+start it (`docker compose up -d`).
 `python scripts/verify/verify_db_upgrade.py` checks all of this on a throwaway database, for both
 paths, so the rarely used rebuild is tested every time the common one is.
 

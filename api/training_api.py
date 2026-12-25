@@ -42,7 +42,7 @@ def _read_module(body):
     module = body.get('module')
     if not isinstance(module, str) or not module:
         return None, 'module is required, for example build_computer.identify_components'
-    if len(module) > training.MODULE_MAX or not training.MODULE_PATTERN.match(module):
+    if len(module) > training.MODULE_MAX or not training.MODULE_PATTERN.fullmatch(module):
         return None, (f'module must be lower case words joined by dots, such as '
                       f'build_computer.identify_components, at most {training.MODULE_MAX} characters')
     return module, None

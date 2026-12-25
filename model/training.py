@@ -76,7 +76,8 @@ def read_played_at(played_at, sent_at, now=None):
     played when it arrived.
 
     The game sends both times from its own clock: when the mission ended and when this request was
-    made. Only the gap between them is used, so a headset whose clock is wrong is still right here.
+    made. Only the gap between them is used, so a headset whose clock is wrong by the same amount both
+    times is still right here (one that is corrected in between is off by that much).
     None when either is missing or isn't a time with Z or an offset, or the gap is negative or over
     30 days. It never refuses a result: the game drops a waiting score that is answered with a 400."""
     played, sent = _read_time(played_at), _read_time(sent_at)
@@ -104,7 +105,8 @@ class TrainingSession(db.Model):
     device = db.Column(db.String(DEVICE_MAX), nullable=True)
     started_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     completed_at = db.Column(db.DateTime, nullable=True)
-    # Added after the first release: empty on older rows, and for older copies of the game.
+    # Added after the first release: empty on older rows. Copies of the game from before Dec 24 send
+    # mode but not when it was played.
     played_at = db.Column(db.DateTime, nullable=True)
     mode = db.Column(db.String(16), nullable=True)
 
@@ -155,7 +157,8 @@ class TrainingSession(db.Model):
         self.played_at = played_at
         self.mode = mode
         # A run played offline gets its session only when it is sent: its real start was before that.
-        if played_at and played_at < self.started_at:
+        # (Whole seconds: played_at has no fraction, and a run played online keeps its own start.)
+        if played_at and played_at < self.started_at.replace(microsecond=0):
             self.started_at = played_at - timedelta(seconds=duration_s)
         return self
 
@@ -206,7 +209,8 @@ def progress(learner):
         line['attempts'] += session.attempts
         line['best_duration_s'] = (session.duration_s if line['best_duration_s'] is None
                                    else min(line['best_duration_s'], session.duration_s))
-        line['last_completed_at'] = _iso(session.completed_at)
+        # When the server last got a result, which can be later than when the newest run was played.
+        line['last_completed_at'] = max(line['last_completed_at'] or '', _iso(session.completed_at))
 
     return {
         'learner_id': learner.uid,

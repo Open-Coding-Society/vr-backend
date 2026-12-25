@@ -198,6 +198,24 @@ def main():
     for value in ("arcade", 7, ["story"], None, ""):
         r = ada.post("/api/sessions/complete", json={"module": PLAYED, **GOOD, "mode": value})
         check(f"a mode of {value!r} is left out, and the score is still saved", r.status_code == 201 and r.get_json().get("mode") is None, r.get_data(as_text=True)[:120])
+    # an old run that arrives after a newer one
+    CLOUD = "cloud_internet.routing"
+    ada.post("/api/sessions/complete", json={"module": CLOUD, **GOOD, "score": 90, "played_at": iso(now), "sent_at": iso(now)})
+    old = ada.post("/api/sessions/complete", json={"module": CLOUD, **GOOD, "score": 40, "played_at": iso(friday), "sent_at": iso(now)}).get_json()
+    check("sent in one request, an offline run starts before it was played too", near(old["started_at"], friday - timedelta(seconds=GOOD["duration_s"])), old)
+    report = ada.get("/api/learners/ada/progress").get_json()
+    line = next(m for m in report["modules"] if m["module"] == CLOUD)
+    order = [s["score"] for s in report["recent_sessions"] if s["module"] == CLOUD]
+    check("the last score is of the run played last, not the one that arrived last", (line["last_score"], line["best_score"]) == (90, 90) and order == [90, 40], (line, order))
+    check("last_completed_at is when the server last got one", line["last_completed_at"] == old["completed_at"], (line["last_completed_at"], old["completed_at"]))
+    online = ada.post("/api/sessions/start", json={"module": CLOUD}).get_json()
+    done_now = ada.post("/api/sessions/complete", json={"session_id": online["session_id"], **GOOD, "played_at": iso(now), "sent_at": iso(now)}).get_json()
+    check("a run played online keeps the start the server gave it", done_now["started_at"] == online["started_at"], (online["started_at"], done_now["started_at"]))
+    r = ada.post("/api/sessions/complete", json={"module": CLOUD + "\n", **GOOD})
+    check("a module ending in a new line is a 400", r.status_code == 400, r.status_code)
+    with app.app_context():
+        TrainingSession.query.filter_by(module=CLOUD).delete()
+        db.session.commit()
     with app.app_context():
         row = TrainingSession.find(late_sid)
         check("played_when() is played_at when there is one, else completed_at",
@@ -210,6 +228,11 @@ def main():
         back = TrainingSession.find(late_sid)
         check("a backup carries both", back.read() == exported[0], back.read())
         db.session.delete(back)
+        db.session.commit()
+        training.import_sessions([{**exported[0], "mode": "arcade"}])
+        odd = TrainingSession.find(late_sid)
+        check("a mode the game doesn't have isn't restored", odd.mode is None and odd.played_at is not None, odd.read())
+        db.session.delete(odd)
         db.session.commit()
         stats = training.import_sessions([old_backup])
         check("a backup from before they existed still restores, with both empty",

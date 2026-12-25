@@ -44,6 +44,7 @@ def main():
 
     missions = vr_missions.get_missions()
     ids = [m["id"] for m in missions]
+    # These counts are the game's today: when it gains or loses a mission, change them with the list.
     check("the game has 30 missions", len(ids) == 30 and len(set(ids)) == 30, len(ids))
     check("every id is its module's id and a name", all(m["id"].startswith(m["module"] + ".") for m in missions))
     check("every mission has a title, a description and a module title", all(m["title"] and m["description"] and m["module_title"] for m in missions))
@@ -60,7 +61,8 @@ def main():
 
     good = vr_missions.get_missions()
     broken = {"an id twice": good + [dict(good[0])], "no missions": [], "not a list": {}, "a missing field": [{k: v for k, v in good[0].items() if k != "topic"}],
-              "a bad id": [{**good[0], "id": "Build Network"}], "no title": [{**good[0], "title": ""}]}
+              "a bad id": [{**good[0], "id": "Build Network"}], "no title": [{**good[0], "title": ""}], "a title of spaces": [{**good[0], "title": "  "}],
+              "an id ending in a new line": [{**good[0], "id": good[0]["id"] + "\n"}], "another module's id": [{**good[0], "module": "cloud"}], "text for a mission": ["x"]}
     for label, data in broken.items():
         try:
             vr_missions._check(data)

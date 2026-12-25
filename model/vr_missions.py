@@ -28,15 +28,19 @@ def _check(missions):
         raise ValueError('vr_missions.json: missions must be a list with at least one mission')
     seen = set()
     for at, mission in enumerate(missions):
+        if not isinstance(mission, dict):
+            raise ValueError(f'vr_missions.json: missions[{at}] must be an object')
         for field in FIELDS:
             if not isinstance(mission.get(field), str):
                 raise ValueError(f'vr_missions.json: missions[{at}].{field} must be text')
         mission_id = mission['id']
-        if len(mission_id) > MODULE_MAX or not MODULE_PATTERN.match(mission_id):
+        if len(mission_id) > MODULE_MAX or not MODULE_PATTERN.fullmatch(mission_id):
             raise ValueError(f'vr_missions.json: {mission_id!r} is not a mission id such as build_network.switch')
         if mission_id in seen:
             raise ValueError(f'vr_missions.json: {mission_id} is there twice')
-        if not mission['title']:
+        if not mission_id.startswith(mission['module'] + '.'):
+            raise ValueError(f"vr_missions.json: {mission_id} doesn't start with its module, {mission['module']}")
+        if not mission['title'].strip():
             raise ValueError(f'vr_missions.json: {mission_id} has no title')
         seen.add(mission_id)
     return missions
