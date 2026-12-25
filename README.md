@@ -13,6 +13,21 @@ To run the website against this backend on your computer, start both and open th
 `http://localhost:4500` (not `127.0.0.1`, or the browser drops the sign-in cookie). The origins the backend
 accepts are in `allowed_origins` in `__init__.py`; `scripts/verify/verify_cors.py` checks them.
 
+## Login cookies
+
+Every OCS Flask server calls its login cookie `jwt_python_flask` and sets it for all of
+opencodingsociety.com, so signing in to one server signs you out of another. OCS VR has its own accounts, so
+its server uses its own cookie, for its own address only. Two settings do that, and they belong together:
+
+1. **In `.env`:** `JWT_TOKEN_NAME=jwt_vr` and `SESSION_COOKIE_NAME=sess_vr`. The first must start with
+   `jwt` in small letters, because that is how the game finds the login. After changing `.env`, run
+   `docker-compose up -d --force-recreate web`. A restart keeps the old values.
+2. **In nginx:** the `proxy_cookie_domain` line in `nginx_vr_backend.conf`, which keeps the cookie on our
+   own server. Add it before the new names. In the other order, someone who signs in between the two steps
+   gets a login that they can't sign out of for a week.
+
+`scripts/verify/verify_cookie_names.py` checks both.
+
 # Introduction
 
 Founded and maintained by John Mortensen, Open Coding Society's Flask project grew from a classroom need: helping students move beyond writing individual programs to building web applications that store data, communicate through APIs, and support real users.
@@ -87,6 +102,9 @@ pip install -r requirements.txt
   ```shell
   # Port configuration
   # FLASK_PORT=8001
+  # Our own login cookies, so OCS and OCS VR stay signed in side by side (see "Login cookies" above)
+  JWT_TOKEN_NAME=jwt_vr
+  SESSION_COOKIE_NAME=sess_vr
   # Admin user reset password 
   DEFAULT_PASSWORD='123Qwerty!'
   DEFAULT_PFP='default.png'
