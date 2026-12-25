@@ -22,8 +22,9 @@ MISSIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dataco
 FIELDS = ('id', 'title', 'description', 'module', 'module_title', 'chapter', 'topic', 'difficulty')
 
 
-def _check(missions):
+def _check(data):
     """Stops the app at startup when the list can't be right, naming what is wrong."""
+    missions = data.get('missions') if isinstance(data, dict) else None
     if not isinstance(missions, list) or not missions:
         raise ValueError('vr_missions.json: missions must be a list with at least one mission')
     seen = set()
@@ -47,7 +48,7 @@ def _check(missions):
 
 
 with open(MISSIONS_FILE, encoding='utf-8') as _fh:
-    _missions = _check(json.load(_fh)['missions'])
+    _missions = _check(json.load(_fh))
 _by_id = {mission['id']: mission for mission in _missions}
 
 

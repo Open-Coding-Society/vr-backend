@@ -1,6 +1,6 @@
 {
   "_comment": "Made by scripts/make_vr_missions.py from the game's data/modules.json and data/story.json. Don't edit it here: change the game, then run the script.",
-  "game_commit": "7d96997",
+  "game_commit": "cedfe58",
   "missions": [
     {
       "id": "build_computer.install_ram",
@@ -190,7 +190,7 @@
       "module_title": "Build a Network",
       "chapter": "irl",
       "topic": "Fault tolerance",
-      "difficulty": "Advanced"
+      "difficulty": "Intermediate"
     },
     {
       "id": "build_network.distribute",

@@ -189,7 +189,7 @@ never ends up with nothing to choose.
 6. **Change a Route Finder network:** edit it in `route_networks.json`, restart. Every link's `a` and `b`
    must be device ids in the same network; `python scripts/verify_route.py` checks that.
 7. **Take over a change in the VR game's missions:** never edit `vr_missions.json`. Run
-   `python scripts/make_vr_missions.py <path to vr-game>`, restart. `python scripts/verify_vr_missions.py <path to vr-game>` compares the two.
+   `python scripts/make_vr_missions.py <path to vr-game>`, restart. `python scripts/make_vr_missions.py --check <path to vr-game>` compares the two.
 8. **Run the checks** from the repo root, each against a throwaway database:
    `python scripts/verify/verify_signup_options.py` (what the form is told),
    `python scripts/verify/verify_account_admin.py`,
