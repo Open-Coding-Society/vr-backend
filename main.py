@@ -15,6 +15,7 @@ from model.presence_schedule import seed_schedules
 from api.user import user_api 
 from api.authorize import throttled
 from api import access
+from api import signup_guard
 from api.python_exec_api import python_exec_api
 from api.javascript_exec_api import javascript_exec_api
 from api.section import section_api
@@ -170,6 +171,9 @@ def load_user(user_id):
 
 # Every request is checked against model/dataconfigs/permissions.json before it reaches a route (see api/access.py)
 access.init_app(app)
+
+# Sign-up never answers with an account that already exists (see api/signup_guard.py)
+signup_guard.init_app(app)
 
 @app.before_request
 def limit_session_accounts():
