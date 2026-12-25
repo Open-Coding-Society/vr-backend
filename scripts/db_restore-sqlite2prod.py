@@ -57,7 +57,7 @@ IMPORT_ENDPOINTS = {
     'route_searches':         '/api/export/import/route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items':         '/api/export/import/resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles':            '/api/export/import/vr_profiles',  # This code was generated using Claude (Anthropic).
-    'vr_classes':             '/api/export/import/vr_classes',
+    'vr_classes':             '/api/export/import/vr_classes',  # after users: a learner without an account is left out for good
     'vr_assignments':         '/api/export/import/vr_assignments',  # after vr_classes: each one needs its class
     'presence':               '/api/export/import/presence',  # one bundle, see model/presence_backup.py
     'events':                 '/api/export/import/events',    # one bundle, see model/event_backup.py
