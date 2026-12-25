@@ -5,7 +5,7 @@
         },
         "local": {},
         "deployed": {
-            "baseUrl": "https://flask.opencodingsociety.com"
+            "baseUrl": "https://vr-backend.opencodingsociety.com"
         }
     },
     "cSpell.words": [

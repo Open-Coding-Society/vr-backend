@@ -1,6 +1,7 @@
 # The OCS VR classes and assignments walkthrough (the website's /admin/ page, Classes tab).
 # Select the REST Client environment, then send each numbered request top to bottom,
 # checking the expected status in its heading. REST Client keeps the login cookie.
+# Creates real rows in the selected environment: a class, its learners and an assignment.
 
 ### 1. Authenticate as a Teacher or an Admin (expect 200)
 # @prompt uid Enter your user ID
@@ -18,6 +19,7 @@ Accept: application/json
 # @name made
 POST {{baseUrl}}/api/vr/classes
 Content-Type: application/json
+Accept: application/json
 
 {
   "name": "Test class"
@@ -25,11 +27,13 @@ Content-Type: application/json
 
 ### 3. The classes you manage (expect 200)
 GET {{baseUrl}}/api/vr/classes
+Accept: application/json
 
 ### 4. Add learners (expect 200; an id that can't be added is in "refused" with the reason)
 # @prompt learner A learner's user ID
-POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/learners
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/learners
 Content-Type: application/json
+Accept: application/json
 
 {
   "uids": ["{{learner}}", "no-such-account"]
@@ -37,8 +41,9 @@ Content-Type: application/json
 
 ### 5. Assign a mission to the whole class (expect 201)
 # @name assigned
-POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/assignments
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/assignments
 Content-Type: application/json
+Accept: application/json
 
 {
   "mission_id": "build_network.switch",
@@ -48,26 +53,31 @@ Content-Type: application/json
 }
 
 ### 6. Clear its due date (expect 200)
-PUT {{baseUrl}}/api/vr/assignments/{{assigned.response.body.assignment.id}}
+PUT {{baseUrl}}/api/vr/assignments/{{assigned.response.body.$.assignment.id}}
 Content-Type: application/json
+Accept: application/json
 
 {
   "due_at": null
 }
 
 ### 7. Who is done (expect 200)
-GET {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/results
+GET {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/results
+Accept: application/json
 
 ### 8. A mission the game doesn't have (expect 400)
-POST {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}/assignments
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/assignments
 Content-Type: application/json
+Accept: application/json
 
 {
   "mission_id": "build_network.nope"
 }
 
 ### 9. Delete the class: it is archived, and no score is lost (expect 200)
-DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.class.id}}
+DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}
+Accept: application/json
 
 ### 10. What you have been assigned yourself (expect 200; sign in as a learner to see some)
 GET {{baseUrl}}/api/vr/assignments
+Accept: application/json

@@ -2,7 +2,7 @@
 # Select the REST Client environment, then send each numbered request top to bottom,
 # checking the expected status in its heading. REST Client keeps the login cookie.
 # Creates real rows in the selected environment: training sessions for the account you sign in as.
-# The VR app sends the same requests; scripts/verify_training.py checks them automatically.
+# The VR app sends the same requests; scripts/verify/verify_training.py checks them automatically.
 @module = build_computer.identify_components
 
 ### 1. Authenticate as any active account (expect 200)
@@ -50,8 +50,8 @@ Accept: application/json
   "device": "quest3"
 }
 
-### 4b. A run played offline and sent later (expect 201). Both times are the headset's own clock: only the
-# gap between them is used, so change them together. played_at comes back as this server's time.
+### 4b. A run played offline and sent later (expect 201; played_at comes back as this server's time)
+# Both times are the headset's own clock: only the gap between them is used, so change them together.
 POST {{baseUrl}}/api/sessions/complete
 Content-Type: application/json
 Accept: application/json

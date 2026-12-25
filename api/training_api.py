@@ -8,7 +8,7 @@ The VR app (or any client) signs in with /api/authenticate, then:
 - GET  /api/learners/<uid>/progress   one learner's progress, for a dashboard
 
 The learner is always the signed-in account, never a field of the request, so nobody can post a
-score for somebody else. Manual requests are in api/training.http; scripts/verify_training.py
+score for somebody else. Manual requests are in api/training.http; scripts/verify/verify_training.py
 checks every rule here.
 """
 from flask import Blueprint, g

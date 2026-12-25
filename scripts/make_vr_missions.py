@@ -6,8 +6,11 @@ id, title and topic, and its data/story.json says which chapter each one is in. 
 the game gets, loses or renames a mission, and commit the file it writes.
 
 Usage:  python scripts/make_vr_missions.py <path to a vr-game checkout>        (from the flask repo root)
-Exit:   0 written (or already the same), 1 the game's files can't be used.
+        python scripts/make_vr_missions.py --check <path to a vr-game checkout>   only compares, and writes nothing
+Exit:   0 written, or the same with --check; 1 the game's files can't be used, or --check found a difference;
+        2 no path was given.
 """
+import argparse
 import json
 import os
 import subprocess
@@ -53,17 +56,23 @@ def game_commit(game):
 
 
 def main():
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 1
+    parser = argparse.ArgumentParser(description="Make vr_missions.json out of the VR game.")
+    parser.add_argument("game", metavar="PATH", help="a vr-game checkout")
+    parser.add_argument("--check", action="store_true", help="only compare the list with the game's, and write nothing")
+    args = parser.parse_args()
     try:
-        missions = read_game(sys.argv[1])
+        missions = read_game(args.game)
     except (OSError, ValueError, KeyError) as why:
-        print(f"Can't read the game's missions in {sys.argv[1]}: {why!r}")
+        print(f"Can't read the game's missions in {args.game}: {why!r}")
         return 1
+    if args.check:
+        with open(OUT, encoding='utf-8') as fh:
+            same = json.load(fh)['missions'] == missions
+        print("The list is the same as the game's." if same else "The game's missions have changed: run this again without --check.")
+        return 0 if same else 1
     data = {'_comment': "Made by scripts/make_vr_missions.py from the game's data/modules.json and data/story.json. "
                         "Don't edit it here: change the game, then run the script.",
-            'game_commit': game_commit(sys.argv[1]), 'missions': missions}
+            'game_commit': game_commit(args.game), 'missions': missions}
     with open(OUT, 'w', encoding='utf-8') as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write('\n')

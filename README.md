@@ -170,7 +170,7 @@ from the command palette (or click the REST Client environment in the status
 bar) to select:
 
 - **local**: `http://127.0.0.1:8587`, inherited from `$shared`.
-- **deployed**: `https://flask.opencodingsociety.com`.
+- **deployed**: `https://vr-backend.opencodingsociety.com`.
 
 With **No Environment** selected, the shared localhost URL is used as a safe
 default. All request files should use `{{baseUrl}}` rather than defining a
@@ -388,7 +388,7 @@ newer (only the upload route raises its body limit; every other route keeps 5 MB
 `location /api/event/files` block in `nginx_flask_8587.conf` (`client_max_body_size 14m`). The
 three change together.
 
-**Deploying it.** The Event Service adds three tables and changes none, so after the deploy
+**Deploying it.** The Event Service adds three tables and changes none, so before the new image starts
 `python scripts/db_upgrade.py --check` says "In place" and `python scripts/db_upgrade.py` creates
 them (with `--backup-file` on production, see below). Uploads need two steps on the server: copy
 the `location /api/event/files` block into the Flask site's nginx file, then `nginx -t` and reload
@@ -523,7 +523,7 @@ safe, and it is the only order in which the pull can verify itself.
 
 ### Which path? Run `db_upgrade.py --check` first
 
-After every deploy, `scripts/db_upgrade.py --check` compares the models with the live
+Before a new image starts, `scripts/db_upgrade.py --check` compares its models with the live
 database and says which path the change needs, so nobody has to work it out:
 
 - **Up to date** (exit 0): nothing to do.
@@ -565,7 +565,8 @@ paths, so the rarely used rebuild is tested every time the common one is.
 
 `sections`, `users`, `topics`, `microblogs`, `posts`, `classrooms`, `feedback`, `study`,
 `personas`, `user_personas`, `leaderboard`, `elementary_leaderboard`, `skill_snapshots`,
-`training_sessions`, `pc_builds`, `route_searches`, `resource_items`, `vr_profiles`, `vr_classes`, `vr_assignments`, plus the `user_sections` and `classroom_students` association rows.
+`training_sessions`, `pc_builds`, `route_searches`, `resource_items`, `vr_profiles`, `vr_classes`
+(with `vr_class_learners`), `vr_assignments` (with `vr_assignment_learners`), plus the `user_sections` and `classroom_students` association rows.
 
 Import `users` before `vr_classes`, and `vr_classes` before `vr_assignments`, as `db_restore-sqlite2prod.py`
 does. A learner whose account doesn't exist yet when their class is imported is left out, and importing the class

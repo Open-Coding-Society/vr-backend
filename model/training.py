@@ -56,11 +56,12 @@ def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _iso(moment):
+def iso(moment):
+    """A stored time as the API sends it, such as 2026-12-24T23:59:00Z."""
     return moment.isoformat(timespec='seconds') + 'Z' if moment else None
 
 
-def _read_time(value):
+def read_time(value):
     """A time the game sent, such as 2026-12-24T23:59:00Z, as UTC without tzinfo; or None."""
     if not isinstance(value, str):
         return None
@@ -80,7 +81,7 @@ def read_played_at(played_at, sent_at, now=None):
     times is still right here (one that is corrected in between is off by that much).
     None when either is missing or isn't a time with Z or an offset, or the gap is negative or over
     30 days. It never refuses a result: the game drops a waiting score that is answered with a 400."""
-    played, sent = _read_time(played_at), _read_time(sent_at)
+    played, sent = read_time(played_at), read_time(sent_at)
     if played is None or sent is None or not timedelta(0) <= sent - played <= PLAYED_AGO_MAX:
         return None
     return ((now or utcnow()) - (sent - played)).replace(microsecond=0)
@@ -139,9 +140,9 @@ class TrainingSession(db.Model):
             'duration_s': self.duration_s,
             'score': self.score,
             'device': self.device,
-            'started_at': _iso(self.started_at),
-            'completed_at': _iso(self.completed_at),
-            'played_at': _iso(self.played_at),
+            'started_at': iso(self.started_at),
+            'completed_at': iso(self.completed_at),
+            'played_at': iso(self.played_at),
             'mode': self.mode,
         }
 
@@ -210,7 +211,8 @@ def progress(learner):
         line['best_duration_s'] = (session.duration_s if line['best_duration_s'] is None
                                    else min(line['best_duration_s'], session.duration_s))
         # When the server last got a result, which can be later than when the newest run was played.
-        line['last_completed_at'] = max(line['last_completed_at'] or '', _iso(session.completed_at))
+        # An imported result may have no such time.
+        line['last_completed_at'] = max(line['last_completed_at'] or '', iso(session.completed_at) or '') or None
 
     return {
         'learner_id': learner.uid,

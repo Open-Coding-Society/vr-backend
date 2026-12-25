@@ -6,13 +6,13 @@ progress, and that seeding twice does not double the sample rows.
 Runs the real app against a throwaway SQLite database with the network blocked, and checksums the
 real dev DB before and after to prove it was never touched.
 
-Usage:  python scripts/verify_training.py        (from the flask repo root)
+Usage:  python scripts/verify/verify_training.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
 import hashlib, logging, os, socket, sys, tempfile
 from datetime import datetime, timedelta
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
 sys.path.insert(0, REPO)
 os.environ.setdefault("SECRET_KEY", "verify-training")
@@ -237,6 +237,11 @@ def main():
         stats = training.import_sessions([old_backup])
         check("a backup from before they existed still restores, with both empty",
               stats["imported"] == 1 and TrainingSession.find(late_sid).played_at is None and TrainingSession.find(late_sid).mode is None, stats)
+        kept = TrainingSession.find(late_sid)
+        kept.completed_at = None
+        db.session.commit()
+        line = next(m for m in training.progress(User.query.filter_by(_uid="ada").first())["modules"] if m["module"] == PLAYED)
+        check("a finished result with no time, as an import can bring, doesn't break the progress page", line["completed"] is True, line)
         TrainingSession.query.filter_by(module=PLAYED).delete()
         db.session.commit()
     check("(the played_at checks cleaned up after themselves)", rows("ada") == before_played, (rows("ada"), before_played))

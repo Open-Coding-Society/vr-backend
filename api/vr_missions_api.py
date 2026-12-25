@@ -6,7 +6,7 @@ The VR game's missions, for the website:
                          module_title, chapter, topic, difficulty}]}, in the game's own order
 
 Any signed-in account may read it. The list is made from the game (scripts/make_vr_missions.py).
-scripts/verify_vr_missions.py checks it.
+scripts/verify/verify_vr_missions.py checks it.
 """
 from flask import Blueprint
 from flask_restful import Api, Resource

@@ -22,11 +22,12 @@ A learner, in the game or on the website:
 A Teacher manages only their own classes, and an Admin manages every class. Somebody else's class is
 answered like one that does not exist, so nobody can find out which ids are real. Scores still come in
 through /api/sessions (api/training_api.py). Manual requests are in api/vr_class.http;
-scripts/verify_vr_assignments.py checks every rule here.
+scripts/verify/verify_vr_assignments.py checks every rule here.
 """
 import unicodedata
+from functools import wraps
 
-from flask import Blueprint, g, request
+from flask import Blueprint, g
 from flask_restful import Api, Resource
 from sqlalchemy.exc import IntegrityError
 
@@ -46,28 +47,38 @@ _NO_CLASS = {'message': 'No class with that id'}, 404
 _NO_ASSIGNMENT = {'message': 'No assignment with that id'}, 404
 
 
-class _Refused(Exception):
-    """A field of the body that can't be used. Its text is the 400's message."""
+class VRClassError(Exception):
+    """A request about a class that can't be done. Its text is the answer's message."""
+
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+    def response(self):
+        return {'message': str(self)}, self.status_code
 
 
-class _ClassResource(Resource):
-    """What every route that changes classes shares. Who may use one is on the route itself."""
-
-    def dispatch_request(self, *args, **kwargs):
-        # The sign-in cookie is sent with requests from any website. Another site's form can't send JSON,
-        # and its script needs the CORS check's leave to, so this refuses a change it tries to make.
-        if request.method in ('POST', 'PUT') and not request.is_json:
-            return {'message': 'Send this request as JSON'}, 415
+def class_errors(func):
+    """Every VRClassError inside a class route becomes {message} with its status."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
         try:
             try:
-                return super().dispatch_request(*args, **kwargs)
+                return func(*args, **kwargs)
             except IntegrityError:
                 # The same change was saved by a request made at the same moment, such as a double click.
                 # The second time round it finds what the other one saved.
                 db.session.rollback()
-                return super().dispatch_request(*args, **kwargs)
-        except _Refused as reason:
-            return {'message': str(reason)}, 400
+                return func(*args, **kwargs)
+        except VRClassError as error:
+            db.session.rollback()
+            return error.response()
+    return wrapper
+
+
+class VRClassResource(Resource):
+    """Base for the routes that manage classes: errors as {message}. Who may use one is on the route itself."""
+    method_decorators = [class_errors]
 
 
 def _managed(vr_class):
@@ -112,7 +123,7 @@ def _read_name(body):
     if not _is_plain(name) or not any(unicodedata.category(letter)[0] in 'LNPS' for letter in name):
         name = ''
     if not vr_assignment.NAME_MIN <= len(name) <= vr_assignment.NAME_MAX:
-        raise _Refused(f'Give the class a name of {vr_assignment.NAME_MIN} to {vr_assignment.NAME_MAX} characters')
+        raise VRClassError(f'Give the class a name of {vr_assignment.NAME_MIN} to {vr_assignment.NAME_MAX} characters')
     return name
 
 
@@ -122,7 +133,7 @@ def _read_note(body):
         return ''
     note = note.replace('\r\n', '\n').strip() if isinstance(note, str) else None
     if note is None or len(note) > vr_assignment.NOTE_MAX or not _is_plain(note.replace('\n', '')):
-        raise _Refused(f'The note must be plain text of at most {vr_assignment.NOTE_MAX} characters')
+        raise VRClassError(f'The note must be plain text of at most {vr_assignment.NOTE_MAX} characters')
     return note
 
 
@@ -131,7 +142,7 @@ def _read_min_score(body):
     if score is None:
         return 0
     if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= training.SCORE_MAX:
-        raise _Refused(f'The score needed must be a whole number from 0 to {training.SCORE_MAX}')
+        raise VRClassError(f'The score needed must be a whole number from 0 to {training.SCORE_MAX}')
     return score
 
 
@@ -140,17 +151,17 @@ def _read_due_at(body):
         return None
     due_at = vr_assignment.parse_time(body['due_at'])
     if due_at is None:
-        raise _Refused('The due date must be a date and time with its time zone, such as 2027-01-15T23:59:00Z')
+        raise VRClassError('The due date must be a date and time with its time zone, such as 2027-01-15T23:59:00Z')
     return due_at
 
 
 def _read_uids(value, field, most):
     """A list of uids, each once, in the order they were sent."""
     if not isinstance(value, list) or not value or not all(isinstance(uid, str) and uid for uid in value):
-        raise _Refused(f'{field} must be a list with at least one user id')
+        raise VRClassError(f'{field} must be a list with at least one user id')
     uids = list(dict.fromkeys(value))
     if len(uids) > most:
-        raise _Refused(f'{field} can have at most {most} user ids at once')
+        raise VRClassError(f'{field} can have at most {most} user ids at once')
     return uids
 
 
@@ -162,13 +173,13 @@ def _read_learners(body, classmates):
     uids = _read_uids(body['learners'], 'learners', vr_assignment.LEARNERS_MAX)
     missing = [uid for uid in uids if uid not in in_class]
     if missing:
-        raise _Refused(f'Not in this class: {", ".join(uid if _is_plain(uid) else "?" for uid in missing[:5])}')
+        raise VRClassError(f'Not in this class: {", ".join(uid if _is_plain(uid) else "?" for uid in missing[:5])}')
     return [in_class[uid] for uid in uids]
 
 
 class VRClassAPI:
 
-    class _Classes(_ClassResource):
+    class _Classes(VRClassResource):
         @token_required(account_types.staff_roles())
         def get(self):
             user = g.current_user
@@ -181,13 +192,13 @@ class VRClassAPI:
             user = g.current_user
             name = _read_name(json_object())
             if len(VRClass.active(user.id)) >= vr_assignment.CLASSES_MAX:
-                raise _Refused(f'You can have at most {vr_assignment.CLASSES_MAX} classes. Delete one you no longer use')
+                raise VRClassError(f'You can have at most {vr_assignment.CLASSES_MAX} classes. Delete one you no longer use')
             vr_class = VRClass(name, user.id)
             db.session.add(vr_class)
             db.session.commit()
             return {'class': vr_class.read()}, 201
 
-    class _Class(_ClassResource):
+    class _Class(VRClassResource):
         @token_required(account_types.staff_roles())
         def get(self, class_id):
             vr_class = _find_class(class_id)
@@ -211,7 +222,7 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{vr_class.name} is deleted'}, 200
 
-    class _Learners(_ClassResource):
+    class _Learners(VRClassResource):
         @token_required(account_types.staff_roles())
         def post(self, class_id):
             """Add learners by uid. One that can't be added is listed with the reason, and the rest are added."""
@@ -239,7 +250,7 @@ class VRClassAPI:
             db.session.commit()
             return answer, 200
 
-    class _Learner(_ClassResource):
+    class _Learner(VRClassResource):
         @token_required(account_types.staff_roles())
         def delete(self, class_id, uid):
             vr_class = _find_class(class_id)
@@ -252,7 +263,7 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{uid} is no longer in {vr_class.name}'}, 200
 
-    class _Assign(_ClassResource):
+    class _Assign(VRClassResource):
         @token_required(account_types.staff_roles())
         def post(self, class_id):
             vr_class = _find_class(class_id)
@@ -261,9 +272,9 @@ class VRClassAPI:
             body = json_object()
             mission_id = body.get('mission_id')
             if not isinstance(mission_id, str) or not vr_missions.is_mission(mission_id):
-                raise _Refused('Choose a mission from the list')
+                raise VRClassError('Choose a mission from the list')
             if len(vr_class.active_assignments()) >= vr_assignment.ASSIGNMENTS_MAX:
-                raise _Refused(f'A class can have at most {vr_assignment.ASSIGNMENTS_MAX} assignments. Delete one it no longer needs')
+                raise VRClassError(f'A class can have at most {vr_assignment.ASSIGNMENTS_MAX} assignments. Delete one it no longer needs')
             classmates = vr_class.learners()
             learners = _read_learners(body, classmates)
             assignment = VRAssignment(vr_class.id, mission_id, g.current_user.id, note=_read_note(body),
@@ -272,7 +283,7 @@ class VRClassAPI:
             db.session.add(assignment)
             return _saved(assignment, classmates), 201
 
-    class _Assignment(_ClassResource):
+    class _Assignment(VRClassResource):
         @token_required(account_types.staff_roles())
         def put(self, assignment_id):
             """Change only the fields that were sent. null clears due_at, and gives it to the whole class for learners."""
@@ -281,7 +292,7 @@ class VRClassAPI:
                 return _NO_ASSIGNMENT
             body = json_object()
             if body.get('mission_id', assignment.mission_id) != assignment.mission_id:
-                raise _Refused("An assignment's mission can't be changed. Delete it and assign the other one")
+                raise VRClassError("An assignment's mission can't be changed. Delete it and assign the other one")
             classmates = vr_class.learners()
             # Every field is read before the first is changed, so a refused request changes nothing.
             changes = {field: read(body) for field, read in
@@ -302,7 +313,7 @@ class VRClassAPI:
             db.session.commit()
             return {'message': f'{assignment.title()} is no longer assigned'}, 200
 
-    class _Results(_ClassResource):
+    class _Results(VRClassResource):
         @token_required(account_types.staff_roles())
         def get(self, class_id):
             vr_class = _find_class(class_id)

@@ -58,9 +58,11 @@ class SectionAPI:
         @token_required(account_types.admin_role())
         def put(self): # Update method: {"id", "name", "abbreviation"}
             body = json_object()
-            section = db.session.get(Section, body.get('id')) if isinstance(body.get('id'), int) else None
+            section_id = body.get('id')
+            is_id = isinstance(section_id, int) and not isinstance(section_id, bool)
+            section = db.session.get(Section, section_id) if is_id else None
             if section is None:
-                return {'message': f'Section {body.get("id")} not found'}, 404
+                return {'message': f'Section {section_id} not found'}, 404
             name, abbreviation = body.get('name'), body.get('abbreviation')
             if not isinstance(name, str) or len(name) < 2:
                 return {'message': 'Name is missing, or is less than 2 characters'}, 400

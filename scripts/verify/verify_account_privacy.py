@@ -4,8 +4,8 @@
 GET /api/user answers with every account, so permissions.json keeps it to Teachers and Admins. This checks that a
 student, a mentor, a guest and a signed-out visitor are refused, and that what they do need still works: signing up,
 signing in, reading their own account and changing it.
-Signing up with a user ID that is taken (POST /api/user) must say so and nothing else about that account
-(api/signup_guard.py), while an Admin's bulk sign-up can still give sections to people who have one.
+Signing up with a user ID that is taken (POST /api/user) must say so and nothing else about that account, also in an
+Admin's bulk sign-up.
 Then it asks every route that can be read, as each of them, about a classmate who has posted, scored and studied, and
 looks in each answer for that classmate's email, student ID, grades, exam scores, section or password. It also checks that
 opening the home page and editing an account write no such details to the log.
@@ -93,7 +93,7 @@ def main():
             assert status == 200, f"could not sign in as {uid}: {status}"
         return client
 
-    # ── The list of accounts ──
+    # ---- The list of accounts
     for uid in ("zz_teacher", "zz_admin"):
         r = client_for(uid).get("/api/user")
         check(f"{uid} reads the list of accounts", r.status_code == 200 and len(r.get_json()) == len(PEOPLE), r.status_code)
@@ -105,7 +105,7 @@ def main():
             check(f"{who} is refused GET {url}", r.status_code == (403 if uid else 401) and "zz_classmate" not in r.get_data(as_text=True),
                   f"{r.status_code} {r.get_data(as_text=True)[:80]}")
 
-    # ── What everyone still needs ──
+    # ---- What everyone still needs
     student = client_for("zz_student")
     r = student.get("/api/id")
     check("a student reads their own account", r.status_code == 200 and r.get_json()["uid"] == "zz_student", r.status_code)
@@ -125,7 +125,7 @@ def main():
                                                      "sid": "12345", "school": "Unknown"})
     check("a new account can sign up", r.status_code == 200 and r.get_json()["uid"] == "zz_new", f"{r.status_code} {r.get_data(as_text=True)[:120]}")
 
-    # ── Signing up with somebody else's user ID ──
+    # ---- Signing up with somebody else's user ID
     def account(uid):
         with app.app_context():
             user = User.query.filter_by(_uid=uid).first()
@@ -148,7 +148,7 @@ def main():
                 r = client.post("/api/user", json=body, headers={"X-Bulk": "1", "Referer": "http://localhost/api/users"})
                 text = r.get_data(as_text=True)
                 check(f"{what} with a taken user ID by {uid or 'a signed-out visitor'}: refused, with nothing about the account",
-                      r.status_code in (403, 409) and set(r.get_json()) == {"message"} and not found_in(text, {**secret_words, "name": before[0][0]}),
+                      r.status_code in (400, 403, 409) and set(r.get_json()) == {"message"} and not found_in(text, {**secret_words, "name": before[0][0]}),
                       f"{r.status_code} {text[:120]}")
         teacher = client_for("zz_teacher")
         check("a Teacher opens the Guest Window", teacher.post("/api/guest/window", json={"minutes": 60}).status_code == 200)
@@ -158,31 +158,32 @@ def main():
         r = app.test_client().post("/api/user", json={**taken, "accountType": ["guest"]})
         check("nor does one with an account type that isn't text", r.status_code >= 400 and not found_in(r.get_data(as_text=True), secret_words), r.status_code)
         r = app.test_client().post("/api/user", json=taken)
-        check("it says the user ID is taken (409)", r.status_code == 409 and r.get_json() == {"message": "That user ID is already taken. Log in instead."}, r.get_json())
+        check("it says the user ID is taken (409)", r.status_code == 409 and r.get_json() == {"message": "User ID zz_classmate already exists. Log in with it to come back."}, r.get_json())
         check("the account is as it was, and no account was added", account("zz_classmate") == before)
         for label, body in (("no user ID", {"name": "No One", "password": PASSWORD}), ("a user ID that is a list", {**taken, "uid": ["zz_classmate"]}),
                             ("a user ID that is a number", {**taken, "uid": 5}), ("a list", [taken]), ("nothing", None)):
             r = app.test_client().post("/api/user", json=body)
             check(f"a sign-up with {label} is refused and shows nothing", r.status_code >= 400 and not found_in(r.get_data(as_text=True), secret_words), r.status_code)
 
-        # An Admin's bulk sign-up meets people who have an account, and gives them their sections
+        # An Admin's bulk sign-up makes the new accounts, and says which user IDs were taken
         people = [{"name": "Name zz_classmate", "uid": "zz_classmate", "sections": [{"abbreviation": "ZZBULK", "year": 2027}]},
                   {"name": "Bulk Person", "uid": "zz_bulk", "sections": [{"abbreviation": "ZZBULK", "year": 2027}]}]
         with contextlib.redirect_stdout(io.StringIO()):
             r = client_for("zz_admin").post("/api/users", json=people)
-        check("an Admin's bulk sign-up works", r.status_code == 200 and r.get_json() == {"errors": []}, f"{r.status_code} {r.get_data(as_text=True)[:160]}")
-        check("it adds a section to somebody who already has an account", account("zz_classmate")[0] == (*before[0][:-1], sorted([SECTION, "ZZBULK"])), account("zz_classmate")[0][-1])
-        check("and makes the account that is new", (account("zz_bulk")[0] or ("",))[-1] == ["ZZBULK"], account("zz_bulk")[0])
+        check("an Admin's bulk sign-up names the user ID that is taken, and nothing about its account",
+              r.status_code == 200 and r.get_json() == {"errors": [{"message": "User ID zz_classmate already exists. Log in with it to come back."}]}, r.get_data(as_text=True)[:160])
+        check("that account is as it was", account("zz_classmate")[0] == before[0], account("zz_classmate")[0][-1])
+        check("and the account that is new is made, with its section", (account("zz_bulk")[0] or ("",))[-1] == ["ZZBULK"], account("zz_bulk")[0])
         for uid in NOT_STAFF:
             r = client_for(uid).post("/api/users", json=people)
             check(f"{uid or 'a signed-out visitor'} can't use the bulk sign-up", r.status_code == (403 if uid else 401), r.status_code)
         check("after a bulk sign-up a taken user ID is refused again", app.test_client().post("/api/user", json=taken).status_code == 409)
 
-    # ── Every other route that can be read ──
+    # ---- Every other route that can be read
     writer = client_for("zz_classmate")
     made = {
-        "a microblog post": writer.post("/api/microblog", json={"content": "Hello from a classmate", "topicPath": "/zz"}),
-        "a post": writer.post("/api/post", json={"content": "A post by a classmate", "pageUrl": "/zz", "pageTitle": "ZZ"}),
+        "a microblog post": writer.post("/api/microblog", json={"content": "Hello from a classmate", "topicPath": "/fake-test/privacy"}),
+        "a post": writer.post("/api/post", json={"content": "A post by a classmate", "pageUrl": "/fake-test/privacy", "pageTitle": "ZZ"}),
         "a leaderboard score": writer.post("/api/dynamic/leaderboard", json={"payload": {"user": "zz_classmate", "score": 5}}),
         "a mission score": writer.post("/api/sessions/complete", json={"module": "build_network.switch", "attempts": 1, "duration_s": 5, "score": 80}),
     }
@@ -204,7 +205,7 @@ def main():
     for uid in NOT_STAFF:
         client, leaks = client_for(uid), []
         for rule in rules:
-            for query in ("", f"?userId={ids['zz_classmate']}&uid=zz_classmate&page=1&pagePath=/zz"):
+            for query in ("", f"?userId={ids['zz_classmate']}&uid=zz_classmate&page=1&pagePath=/fake-test/privacy"):
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     try:
                         r = client.get(address(rule) + query)
@@ -222,7 +223,7 @@ def main():
     check("the routes were found, asked and some of them answered", len(rules) > 100 and asked > 600 and answered > 100, (len(rules), asked, answered))
     check("and some answers were about the classmate, so there was something to find", seen_classmate)
 
-    # ── The log ──
+    # ---- The log
     admin, log = app.test_client(), io.StringIO()
     admin.post("/login", data={"username": "zz_admin", "password": PASSWORD})  # the server's own pages have their own sign-in
     with app.app_context():
