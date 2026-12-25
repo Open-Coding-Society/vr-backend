@@ -1,0 +1,27 @@
+# Files the Dockerfile's "COPY . /app" must not put in the image. The image needs none of them:
+# docker-compose.yml gives the container .env's settings (env_file) and the server's own instance/
+# folder (volumes). scripts/verify/verify_docker_ignore.py checks this list.
+
+# Secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Databases, backups and exported data: names, emails and scores
+instance/volumes/*.db
+instance/volumes/*.db-*
+instance/backup/
+instance/backups/
+instance/data.json
+instance/data.json.*
+**/*user_management*.db
+
+# Made on one computer, for that computer
+venv/
+.venv/
+env/
+**/__pycache__/
+**/*.pyc
+**/*.log
+**/.DS_Store
