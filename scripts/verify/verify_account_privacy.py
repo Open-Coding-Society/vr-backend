@@ -58,8 +58,10 @@ def main():
     import __init__ as pkg
     from sqlalchemy import create_engine
     app, db = pkg.app, pkg.db
+    scratch = tempfile.mkdtemp(prefix="privacy-")
+    app.config["GUEST_WINDOW_FILE"] = os.path.join(scratch, "guest_window.json")  # opening the window here opens no real one
     with app.app_context():
-        db.engines[None] = create_engine(f"sqlite:///{os.path.join(tempfile.mkdtemp(prefix='privacy-'), 'new.db')}")
+        db.engines[None] = create_engine(f"sqlite:///{os.path.join(scratch, 'new.db')}")
     import main  # noqa: F401  registers every model and blueprint
     from model.user import Section, User
     app.config["TESTING"] = True
