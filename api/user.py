@@ -846,7 +846,8 @@ class UserAPI:
                     # Check if user was actually created in database
                     db_user = User.query.filter_by(_uid=uid).first()
                     if db_user:
-                        return jsonify(_without_password(db_user.read()))
+                        # The name is taken: say so, and show nothing about that account
+                        return {'message': f'User ID {uid} already exists. Log in with it to come back.'}, 409
                     else:
                         return {'message': f'Failed to create guest account for {uid}, username may already exist'}, 400
 
