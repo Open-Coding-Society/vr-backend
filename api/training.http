@@ -50,6 +50,23 @@ Accept: application/json
   "device": "quest3"
 }
 
+### 4b. A run played offline and sent later (expect 201). Both times are the headset's own clock: only the
+# gap between them is used, so change them together. played_at comes back as this server's time.
+POST {{baseUrl}}/api/sessions/complete
+Content-Type: application/json
+Accept: application/json
+
+{
+  "module": "{{module}}",
+  "attempts": 1,
+  "duration_s": 184,
+  "score": 85,
+  "device": "quest3",
+  "mode": "story",
+  "played_at": "2026-12-23T18:00:00Z",
+  "sent_at": "2026-12-24T09:30:00Z"
+}
+
 ### 5. Complete it again, as a retry would (expect 200 with the result from step 4, unchanged)
 POST {{baseUrl}}/api/sessions/complete
 Content-Type: application/json
