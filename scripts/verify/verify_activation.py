@@ -623,12 +623,12 @@ def main():
                       login_ok.status_code == 200 and row("zz_guest1")["active"] is True, login_ok.status_code)
         set_verified_ago("zz_guest1", minutes=1)
         changed = copy.deepcopy(_gt._data)
-        changed["account_types"]["guest"]["allowed_requests"] = ["GET /api/id", "GET /api/user"]
+        changed["account_types"]["guest"]["allowed_requests"] = ["GET /api/id", "GET /api/user/class"]
         with patch.object(_gt, "_data", changed):
             with app.test_client() as c:
                 login(c, "zz_guest1")
-                check("what a guest may do comes from the data: with the list changed, GET /api/user (200) is allowed and commenting (403) is not",
-                      c.get("/api/user").status_code == 200 and c.post("/api/microblog/reply", json={"postId": post_id, "content": "x"}).status_code == 403)
+                check("what a guest may do comes from the data: with the list changed, GET /api/user/class (200) is allowed and commenting (403) is not",
+                      c.get("/api/user/class").status_code == 200 and c.post("/api/microblog/reply", json={"postId": post_id, "content": "x"}).status_code == 403)
 
         def refused(mutate):
             bad = copy.deepcopy(_gt._data)

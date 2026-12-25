@@ -15,6 +15,7 @@ from model.presence_schedule import seed_schedules
 from api.user import user_api 
 from api.authorize import throttled
 from api import access
+from api import signup_guard
 from api.python_exec_api import python_exec_api
 from api.javascript_exec_api import javascript_exec_api
 from api.section import section_api
@@ -168,6 +169,9 @@ def load_user(user_id):
 # Every request is checked against model/dataconfigs/permissions.json before it reaches a route (see api/access.py)
 access.init_app(app)
 
+# Sign-up never answers with an account that already exists (see api/signup_guard.py)
+signup_guard.init_app(app)
+
 @app.before_request
 def limit_session_accounts():
     """An account type limited to a list of requests (a guest), and to a number of them a minute,
@@ -234,7 +238,6 @@ def page_not_found(e):
 
 @app.route('/')  # connects default URL to index() function
 def index():
-    print("Home:", current_user)
     return render_template("index.html")
 
 
@@ -305,7 +308,6 @@ def update_user(uid):
 
     # Get the JSON data from the request
     data = request.get_json()
-    print(f"Request Data: {data}")  # Log the incoming data
 
     # Find the user in the database
     user = User.query.filter_by(_uid=uid).first()

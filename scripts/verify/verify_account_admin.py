@@ -103,7 +103,7 @@ def main():
               after["role"] == before["role"] and after["last_verified"] == before["last_verified"])
         with app.test_client() as m:
             login_api(m, "zz_mentor")
-            check("a deactivated account is refused on protected endpoints (403)", m.get("/api/user").status_code == 403)
+            check("a deactivated account is refused on protected endpoints (403)", m.get("/api/id").status_code == 403)
         check("a deactivated Mentor can be verified again (reactivation)",
               c.post("/api/user/zz_mentor/verify").status_code == 200 and get("zz_mentor")["active"] is True)
         check("deactivating an unknown uid is 404", c.post("/api/user/zz_nobody/deactivate").status_code == 404)
