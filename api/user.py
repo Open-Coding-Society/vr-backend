@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from __init__ import app, db
 from api.authorize import token_required
 from api.request_body import json_object
-from model.user import User, meets_password_rule, WeakPasswordError
+from model.user import User, meets_password_rule, WeakPasswordError, meets_uid_rule, InvalidUidError
 from model import account_types, guest_window, role_attestation
 from model.google_token import verified_google_email
 from model.github import GitHubUser
@@ -358,6 +358,8 @@ class UserAPI:
                 
             # Accounts are desired to be GitHub accounts, change must be validated 
             if body.get('uid') and body.get('uid') != user._uid:
+                if not meets_uid_rule(body.get('uid')):
+                    raise InvalidUidError()
                 _, status = GitHubUser().get(body.get('uid'))
                 if status != 200:
                     return {'message': f'User ID {body.get("uid")} not a valid GitHub account' }, 404
@@ -566,8 +568,7 @@ class UserAPI:
                                 path='/',
                                 samesite='Lax'
                             )
-                        print(f"Token set: {token}")
-                        return resp 
+                        return resp
                     except Exception as e:
                         return {
                                         "error": "Something went wrong",
@@ -845,7 +846,8 @@ class UserAPI:
                     # Check if user was actually created in database
                     db_user = User.query.filter_by(_uid=uid).first()
                     if db_user:
-                        return jsonify(_without_password(db_user.read()))
+                        # The name is taken: say so, and show nothing about that account
+                        return {'message': f'User ID {uid} already exists. Log in with it to come back.'}, 409
                     else:
                         return {'message': f'Failed to create guest account for {uid}, username may already exist'}, 400
 
