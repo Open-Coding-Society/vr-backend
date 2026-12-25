@@ -42,7 +42,7 @@ def _read_module(body):
     module = body.get('module')
     if not isinstance(module, str) or not module:
         return None, 'module is required, for example build_computer.identify_components'
-    if len(module) > training.MODULE_MAX or not training.MODULE_PATTERN.match(module):
+    if len(module) > training.MODULE_MAX or not training.MODULE_PATTERN.fullmatch(module):
         return None, (f'module must be lower case words joined by dots, such as '
                       f'build_computer.identify_components, at most {training.MODULE_MAX} characters')
     return module, None
@@ -105,12 +105,18 @@ class TrainingAPI:
     class _Complete(Resource):
         @token_required()
         def post(self):
-            """Save a mission's result. Body: {session_id?, module, attempts, duration_s, score, device?}.
+            """Save a mission's result. Body: {session_id?, module, attempts, duration_s, score, device?,
+            played_at?, sent_at?, mode?}.
 
             With a session_id from /sessions/start, that session is completed (200). Sending the
             same completion again returns the saved result and changes nothing, so the VR app can
             retry after a dropped connection. Without a session_id, a completed session is
             created in one request (201); its module is then required.
+
+            played_at and sent_at are the game's own clock: when the mission ended, and when this
+            request was made. A run played offline is sent later, and the gap between the two says
+            how long ago it was played. mode is story or free_play. None of them ever refuses a
+            result: what can't be used is left out (model/training.py read_played_at).
             """
             user = g.current_user
             body = json_object()
@@ -141,6 +147,9 @@ class TrainingAPI:
             result, error = _read_result(body)
             if error:
                 return {'message': error}, 400
+            result['played_at'] = training.read_played_at(body.get('played_at'), body.get('sent_at'))
+            mode = body.get('mode')
+            result['mode'] = mode if isinstance(mode, str) and mode in training.MODES else None
 
             if session is None:
                 session = TrainingSession.completed_now(user.id, module, device=device, **result)

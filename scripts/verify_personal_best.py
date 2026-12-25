@@ -15,6 +15,7 @@ Usage:  python scripts/verify_personal_best.py        (from the flask repo root)
 Exit:   0 all plumbing checks passed (and the student cases, if written, are right), 1 otherwise.
 """
 import copy, hashlib, logging, os, socket, sys, tempfile
+from datetime import timedelta
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(REPO)
@@ -164,6 +165,21 @@ def main():
         check("with the real best_by_mission ada's RAM best is 3 runs, 95, 60 s, +25",
               r.status_code == 200 and (body.get("runs"), body.get("best_score"), body.get("fastest_s"), body.get("improvement")) == (3, 95, 60, 25),
               f"{r.status_code} {r.get_data(as_text=True)[:160]}")
+
+    # A run played offline arrives after a newer one: the list still goes by when they were played.
+    cat = client_for("cat")
+    def stamp(ago):
+        return (utcnow() - ago).strftime("%Y-%m-%dT%H:%M:%SZ")
+    finish(cat, RAM, 90, 60)
+    r = cat.post("/api/sessions/complete", json={"module": RAM, "attempts": 1, "duration_s": 60, "score": 20,
+                                                 "played_at": stamp(timedelta(days=3)), "sent_at": stamp(timedelta(0))})
+    with app.app_context():
+        runs = personal_best.attempts_for(User.query.filter_by(_uid="cat").first().id)
+    check("a run played three days ago that arrives today is the first run, dated when it was played",
+          [a["score"] for a in runs] == [20, 90] and runs[0]["finished_at"] == r.get_json()["played_at"], runs)
+    if written:
+        r = cat.get(f"/api/personalbest/{RAM}")
+        check("so the improvement from it is 70, not 0", (r.get_json() or {}).get("improvement") == 70, r.get_data(as_text=True)[:160])
 
     real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     check("the real dev database was not touched", real_before == real_after)
