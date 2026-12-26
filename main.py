@@ -14,7 +14,7 @@ from model.presence_schedule import seed_schedules
 # API endpoints
 from api.user import user_api 
 from api.authorize import throttled
-from api import access, ocs_identity
+from api import access, ocs_identity, sign_up_setting
 from api.python_exec_api import python_exec_api
 from api.javascript_exec_api import javascript_exec_api
 from api.section import section_api
@@ -174,6 +174,9 @@ ocs_identity.init_app(app)
 
 # Every request is checked against model/dataconfigs/permissions.json before it reaches a route (see api/access.py)
 access.init_app(app)
+
+# Whether people can make an account here themselves (VR_SIGN_UP, see api/sign_up_setting.py)
+sign_up_setting.init_app(app)
 
 @app.before_request
 def limit_session_accounts():
