@@ -23,7 +23,7 @@ stops the removal, like any other table that holds their rows.
 
 It refuses (STOP, nothing changed for that user) when:
   - no user has that uid,
-  - the user is staff (an Admin or Teacher),
+  - the user is staff (an Admin or Teacher), here or on OCS when they were here last,
   - any other table holds rows for them, for example a classroom they own, their posts, leaderboard entries or
     study records. The list comes from the database itself, so a table the code does not know is found too.
     --also TABLE says you know what is in that table and want those rows deleted as well.
@@ -84,7 +84,10 @@ def remove_users(uids, apply=False, also=(), out=print):
                 continue
             user_id, uid, name, role = row
             out(f"user {user_id} = {uid}  (name: {name}, role: {role})")
-            if role in account_types.staff_roles():
+            on_ocs = db.session.execute(text("SELECT role FROM ocs_links WHERE user_id = :i"), {"i": user_id}).scalar()
+            if role not in account_types.staff_roles() and on_ocs in account_types.staff_roles():
+                role = f"{on_ocs} on OCS"
+            if role in account_types.staff_roles() or on_ocs in account_types.staff_roles():
                 out(f"  STOP: {uid} is staff ({role}). This script does not remove staff. Nothing changed.")
                 failed = True
                 continue
