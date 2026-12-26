@@ -97,7 +97,7 @@ def main():
     r = teacher.post("/api/vr/classes", json={"name": "  Period   1 "})
     made = (r.get_json() or {}).get("class", {})
     check("a teacher makes a class, with the spaces in its name tidied (201)", r.status_code == 201 and made.get("name") == "Period 1"
-          and made.get("owner") == {"uid": "zz_teacher", "name": "Name zz_teacher"} and made.get("learners") == [] and made.get("assignments") == [], said(r))
+          and made.get("owner") == {"uid": "zz_teacher", "name": "Name zz_teacher", "ocs_uid": None} and made.get("learners") == [] and made.get("assignments") == [], said(r))
     room = made.get("id")
     for label, name in (("missing", None), ("one letter", "a"), ("only spaces", "   "), ("81 characters", "a" * 81), ("a number", 12), ("a list", ["ab"]),
                         ("half an emoji", "ab\ud800"), ("only invisible", "\u200b\u200b"), ("a control character", "a\u0000b")):
@@ -113,7 +113,7 @@ def main():
     check("an unknown id, another spelling of a real one, an inactive account, a guest and staff are refused with a reason",
           set(refused) == {"nobody", "ZZ_ADA", "zz_idle", "zz_guest", "zz_other"} and all(refused.values()), refused)
     r = teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": ["zz_ada"]})
-    check("adding someone again says they are already in", r.get_json() == {"added": [], "already": ["zz_ada"], "refused": []}, said(r))
+    check("adding someone again says they are already in", r.get_json() == {"added": [], "already": ["zz_ada"], "refused": [], "open": []}, said(r))
     for label, uids in (("missing", None), ("empty", []), ("text", "zz_ada"), ("a list with a number", [1]), ("101 long", [f"u{n}" for n in range(101)])):
         r = teacher.post(f"/api/vr/classes/{room}/learners", json={"uids": uids})
         check(f"uids that are {label}: 400", r.status_code == 400, said(r))
@@ -125,7 +125,7 @@ def main():
     check("taking out someone who isn't in it: 404", r.status_code == 404, said(r))
     r = teacher.get(f"/api/vr/classes/{room}")
     check("a class lists its learners by name, and whether each is active", [line for line in r.get_json()["class"]["learners"]]
-          == [{"uid": "zz_ada", "name": "Name zz_ada", "active": True}, {"uid": "zz_bo", "name": "Name zz_bo", "active": True}], said(r))
+          == [{"uid": uid, "ocs_uid": None, "name": f"Name {uid}", "active": True, "new": False} for uid in ("zz_ada", "zz_bo")], said(r))
 
     # ---- Assignments
     url = f"/api/vr/classes/{room}/assignments"
@@ -179,7 +179,9 @@ def main():
                     ("GET", f"/api/vr/classes/{room}", None), ("PUT", f"/api/vr/classes/{room}", {"name": "Taken"}), ("DELETE", f"/api/vr/classes/{room}", None),
                     ("POST", f"/api/vr/classes/{room}/learners", {"uids": ["zz_cy"]}), ("DELETE", f"/api/vr/classes/{room}/learners/zz_bo", None),
                     ("POST", url, {"mission_id": SWITCH}), ("GET", f"/api/vr/classes/{room}/results", None),
-                    ("PUT", one, {"note": "taken"}), ("DELETE", one, None)]
+                    ("PUT", one, {"note": "taken"}), ("DELETE", one, None), ("PUT", f"/api/vr/classes/{room}/learners/zz_bo", {"new": False}),
+                    ("POST", f"/api/vr/classes/{room}/teachers", {"uid": "zz_nobody"}), ("DELETE", f"/api/vr/classes/{room}/teachers/zz_nobody", None),
+                    ("DELETE", f"/api/vr/classes/{room}/open_places/1", None)]
     listed = {(method, str(rule)) for rule in app.url_map.iter_rules() if str(rule).startswith(("/api/vr/classes", "/api/vr/assignments/"))
               for method in rule.methods - {"HEAD", "OPTIONS"}}
     check("every staff route is in this list", len(listed) == len(staff_routes), f"{len(listed)} routes, {len(staff_routes)} tried")
@@ -202,7 +204,7 @@ def main():
     check("nothing changed in all those requests", teacher.get(f"/api/vr/classes/{room}").get_json() == before)
     r = admin.get("/api/vr/classes")
     check("an admin sees every class, with its owner and counts", r.get_json()["classes"] == [{"id": room, "name": "Period 2",
-          "owner": {"uid": "zz_teacher", "name": "Name zz_teacher"}, "learners": 2, "assignments": 2}], said(r))
+          "owner": {"uid": "zz_teacher", "name": "Name zz_teacher", "ocs_uid": None}, "teachers": [], "group": None, "learners": 2, "assignments": 2}], said(r))
     for method, path in (("POST", "/api/vr/classes"), ("POST", url), ("PUT", one), ("POST", f"/api/vr/classes/{room}/learners"), ("PUT", f"/api/vr/classes/{room}")):
         r = teacher.open(path, method=method, data='{"name": "From a form"}', content_type="text/plain")
         check(f"{method} {path} from another site's form (not JSON): 400", r.status_code == 400, said(r))
@@ -363,7 +365,7 @@ def main():
     finally:
         db.session.commit = real_commit
     check("adding a learner twice at the same moment: the second one says they are already in", failures == [1] and r.status_code == 200
-          and r.get_json() == {"added": [], "already": ["zz_cy"], "refused": []}, said(r))
+          and r.get_json() == {"added": [], "already": ["zz_cy"], "refused": [], "open": []}, said(r))
     teacher.delete(f"/api/vr/classes/{room}/learners/zz_cy")
 
     with app.app_context():

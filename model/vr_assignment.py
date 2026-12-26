@@ -5,10 +5,12 @@ A Teacher makes a class, adds learners and assigns missions of the VR game to al
 Nothing here stores a result: whether a learner is done is worked out from their training sessions
 (model/training.py), so the game reports a score the same way whether the mission was assigned or not.
 
-    vr_classes              a Teacher's class. owner_id is empty once that account is deleted
-    vr_class_learners       who is in a class
+    vr_classes              a Teacher's class. owner_id is empty once that account is deleted. It can keep the OCS group
+                            it came from
     vr_assignments          one mission given to a class. whole_class says if everyone in it has it
     vr_assignment_learners  who has it when whole_class is false
+
+Who is in a class, who else teaches it and who is still to come is in model/vr_class_people.py.
 
 Deleting a class or an assignment sets archived_at, so it is no longer shown and no row is lost.
 Every DateTime is UTC without tzinfo and in whole seconds, which is how exact the game's times are.
@@ -16,22 +18,27 @@ Every DateTime is UTC without tzinfo and in whole seconds, which is how exact th
 import uuid
 from collections import defaultdict
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import selectinload
 
 from __init__ import db
-from model import account_types, training, vr_missions
+from model import training, vr_missions
+from model.ocs_link import ocs_uids, uid_key
 from model.training import TrainingSession
 from model.user import User
+from model.vr_class_people import claim_open_places  # noqa: F401  for api/ocs_identity.py
+from model.vr_class_people import VRClassLearner, VRClassOpenPlace, VRClassTeacher, now, read_name, read_ocs_uid, whole_second
 
 # Limits the API checks before a row is saved.
 NAME_MIN = 2
 NAME_MAX = 80
 NOTE_MAX = 280
 CLASSES_MAX = 50        # active classes one account can own
-LEARNERS_MAX = 300      # learners in one class
+LEARNERS_MAX = 300      # learners in one class, open places included
+TEACHERS_MAX = 20       # teachers in one class besides its owner
 ASSIGNMENTS_MAX = 100   # active assignments in one class
 ID_MAX = 2 ** 31 - 1    # the largest id a MySQL INTEGER column holds
+GROUP_ID_MAX = 2 ** 63 - 1
 
 # How far a learner is with an assignment.
 TODO = 'todo'
@@ -42,33 +49,15 @@ LATE = 'late'
 FINISHED = (DONE, LATE)
 
 
-def _whole_second(moment):
-    return moment.replace(microsecond=0) if moment else None
-
-
-def now():
-    return _whole_second(training.utcnow())
-
-
 def parse_time(text):
     """A time with Z or an offset as UTC without tzinfo, in whole seconds, or None when text is anything else."""
-    return _whole_second(training.read_time(text.strip())) if isinstance(text, str) else None
+    return whole_second(training.read_time(text.strip())) if isinstance(text, str) else None
 
 
 def _with_account(places, user):
     """Reads the places' accounts in one query. An account's sections and personas aren't needed here,
     and would be read for every one of them."""
     return selectinload(places).selectinload(user).lazyload('*')
-
-
-class VRClassLearner(db.Model):
-    __tablename__ = 'vr_class_learners'
-
-    class_id = db.Column(db.Integer, db.ForeignKey('vr_classes.id'), primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True, index=True)
-    added_at = db.Column(db.DateTime, nullable=False, default=now)
-
-    user = db.relationship('User', backref=db.backref('vr_class_places', cascade='all, delete-orphan'))
 
 
 class VRAssignmentLearner(db.Model):
@@ -89,10 +78,15 @@ class VRClass(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=now)
     archived_at = db.Column(db.DateTime, nullable=True)
+    # The OCS group it came from. Only kept and shown: OCS isn't asked about it.
+    ocs_group_id = db.Column(db.BigInteger, nullable=True)
+    ocs_group_name = db.Column(db.String(NAME_MAX), nullable=True)
 
     # Deleting the owner's account empties owner_id; the class stays for an Admin.
     owner = db.relationship('User', backref='vr_classes')
     places = db.relationship('VRClassLearner', backref='vr_class', cascade='all, delete-orphan')
+    teachers = db.relationship('VRClassTeacher', backref='vr_class', cascade='all, delete-orphan')
+    open_places = db.relationship('VRClassOpenPlace', backref='vr_class', cascade='all, delete-orphan')
     assignments = db.relationship('VRAssignment', backref='vr_class', order_by='VRAssignment.id')
 
     def __init__(self, name, owner_id):
@@ -110,20 +104,42 @@ class VRClass(db.Model):
         return query.order_by(VRClass.id).all()
 
     @staticmethod
+    def taught_by(user_id=None):
+        """The classes this account owns or is a teacher of, or everyone's, with their teachers' accounts, oldest first."""
+        query = VRClass.query.filter(VRClass.archived_at.is_(None))
+        if user_id is not None:
+            query = query.filter(_is_taught_by(user_id))
+        return (query.options(selectinload(VRClass.owner).lazyload('*'), _with_account(VRClass.teachers, VRClassTeacher.user))
+                .order_by(VRClass.id).all())
+
+    @staticmethod
     def find(class_id):
-        """The class with this id, its learners' accounts read along with it, or None."""
+        """The class with this id, its people's accounts read along with it, or None."""
         if class_id > ID_MAX:
             return None
         return (VRClass.query.filter_by(id=class_id)
-                .options(_with_account(VRClass.places, VRClassLearner.user),
+                .options(_with_account(VRClass.places, VRClassLearner.user), _with_account(VRClass.teachers, VRClassTeacher.user),
                          selectinload(VRClass.assignments).selectinload(VRAssignment.places)).first())
 
     def learners(self):
         """The accounts in this class, by name."""
-        return sorted((place.user for place in self.places), key=lambda user: (user.name.lower(), user.uid))
+        return sorted((place.user for place in self.places), key=_by_name)
 
     def active_assignments(self):
         return [assignment for assignment in self.assignments if assignment.archived_at is None]
+
+    def place_of(self, user):
+        return next((place for place in self.places if place.user_id == user.id), None)
+
+    def open_place_of(self, ocs_uid):
+        key = uid_key(ocs_uid)
+        return next((place for place in self.open_places if place.uid_key == key), None)
+
+    def is_full(self):
+        return len(self.places) + len(self.open_places) >= LEARNERS_MAX
+
+    def is_taught_by(self, user):
+        return self.owner_id == user.id or any(teacher.user_id == user.id for teacher in self.teachers)
 
     def add(self, user):
         self.places.append(VRClassLearner(user_id=user.id, user=user, added_at=now()))
@@ -136,23 +152,48 @@ class VRClass(db.Model):
         self.places.remove(place)
         return True
 
-    def read_line(self, counts):
-        """This class in a list. counts is class_counts()."""
+    def group(self):
+        return None if self.ocs_group_id is None else {'id': self.ocs_group_id, 'name': self.ocs_group_name}
+
+    def set_group(self, group):
+        """group is {id, name} as read_group() gives it, or None."""
+        self.ocs_group_id, self.ocs_group_name = (group['id'], group['name']) if group else (None, None)
+
+    def staff_ids(self):
+        return {self.owner_id, *(teacher.user_id for teacher in self.teachers)} - {None}
+
+    def read_teachers(self, ocs):
+        """The teachers besides the owner, by name. uid is the OCS one, or the one here for an account with no link."""
+        teachers = [teacher.user for teacher in self.teachers if teacher.user_id != self.owner_id]
+        return [{'uid': ocs.get(user.id, user.uid), 'name': user.name} for user in sorted(teachers, key=_by_name)]
+
+    def read_learners(self, ocs):
+        """The learners, in the order of learners(). ocs is ocs_uids() of them."""
+        return [place.read(ocs.get(place.user_id)) for place in sorted(self.places, key=lambda place: _by_name(place.user))]
+
+    def read_line(self, counts, ocs):
+        """This class in a list. counts is class_counts(), and ocs is ocs_uids() of the teachers."""
         return {
             'id': self.id,
             'name': self.name,
-            'owner': person(self.owner),
+            'owner': _owner(self.owner, ocs),
+            'teachers': self.read_teachers(ocs),
+            'group': self.group(),
             'learners': counts['learners'].get(self.id, 0),
             'assignments': counts['assignments'].get(self.id, 0),
         }
 
     def read(self):
         learners = self.learners()
+        ocs = ocs_uids(self.staff_ids() | {user.id for user in learners})
         return {
             'id': self.id,
             'name': self.name,
-            'owner': person(self.owner),
-            'learners': [{**person(user), 'active': bool(user.active)} for user in learners],
+            'owner': _owner(self.owner, ocs),
+            'teachers': self.read_teachers(ocs),
+            'group': self.group(),
+            'learners': self.read_learners(ocs),
+            'open_places': [place.read() for place in sorted(self.open_places, key=lambda place: (place.name.lower(), place.id))],
             'assignments': [assignment.read(learners) for assignment in self.active_assignments()],
         }
 
@@ -232,15 +273,34 @@ def person(user):
     return None if user is None else {'uid': user.uid, 'name': user.name}
 
 
-def can_learn(user):
-    """None when this account can be given assignments, else why not."""
-    if user.role in account_types.staff_roles():
-        return 'This is a teacher or admin account.'
-    if user.role in account_types.guest_roles():
-        return "A guest account can't save scores."
-    if not user.active or user.expired():
-        return 'This account is not active.'
-    return None
+def _owner(user, ocs):
+    return None if user is None else {**person(user), 'ocs_uid': ocs.get(user.id)}
+
+
+def _by_name(user):
+    return user.name.lower(), user.uid
+
+
+def read_group(group):
+    """{id, name} with the name's spaces tidied, or None when group isn't an OCS group."""
+    if not isinstance(group, dict):
+        return None
+    number, name = group.get('id'), read_name(group.get('name'), NAME_MAX)
+    is_id = isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= GROUP_ID_MAX
+    return {'id': number, 'name': name} if is_id and name else None
+
+
+def _is_taught_by(user_id):
+    """For a query of classes: those this account owns or is a teacher of."""
+    shared = db.session.query(VRClassTeacher.class_id).filter(VRClassTeacher.user_id == user_id)
+    return or_(VRClass.owner_id == user_id, VRClass.id.in_(shared))
+
+
+def teaches(teacher, learner):
+    """Whether the learner is in a class of this teacher's that isn't archived."""
+    return (db.session.query(VRClass.id).join(VRClassLearner, VRClassLearner.class_id == VRClass.id)
+            .filter(VRClassLearner.user_id == learner.id, VRClass.archived_at.is_(None), _is_taught_by(teacher.id))
+            .first()) is not None
 
 
 def class_counts(classes):
@@ -257,7 +317,7 @@ def class_counts(classes):
 # ── Results ───────────────────────────────────────────────────────────────────────────────────
 
 def played_at(session):
-    return _whole_second(training.played_when(session))
+    return whole_second(training.played_when(session))
 
 
 def result_of(assignment, sessions, at):
@@ -277,7 +337,7 @@ def result_of(assignment, sessions, at):
         status = DONE if on_time else LATE
     elif runs:
         status = BELOW
-    elif any(_whole_second(s.started_at) >= assignment.created_at for s in sessions):
+    elif any(whole_second(s.started_at) >= assignment.created_at for s in sessions):
         status = STARTED
     else:
         status = TODO
@@ -310,15 +370,15 @@ def class_results(vr_class):
     learners, assignments = vr_class.learners(), vr_class.active_assignments()
     has = {assignment.id: {user.id for user in assignment.given_to(learners)} for assignment in assignments}
     sessions = _sessions_of([user.id for user in learners], {assignment.mission_id for assignment in assignments})
+    lines = vr_class.read_learners(ocs_uids([user.id for user in learners]))
     return {
         'class': {'id': vr_class.id, 'name': vr_class.name},
         'assignments': [assignment.read(learners) for assignment in assignments],
         'rows': [{
-            **person(user),
-            'active': bool(user.active),
+            **line,
             'results': [result_of(assignment, sessions[(user.id, assignment.mission_id)], at)
                         for assignment in assignments if user.id in has[assignment.id]],
-        } for user in learners],
+        } for user, line in zip(learners, lines)],
     }
 
 
@@ -352,6 +412,10 @@ def learner_assignments(user):
 # ── Migration (api/data_export_import_api.py and the scripts/db_* scripts) ────────────────────
 # People are exported by uid and classes and assignments by uuid, which stay the same on any database.
 
+def _added(row):
+    return {'added_by': row.adder.uid if row.adder else None, 'added_at': training.iso(row.added_at)}
+
+
 def export_classes(classes=None):
     if classes is None:
         classes = VRClass.query.options(_with_account(VRClass.places, VRClassLearner.user)).order_by(VRClass.id).all()
@@ -361,8 +425,13 @@ def export_classes(classes=None):
         'owner': vr_class.owner.uid if vr_class.owner else None,
         'created_at': training.iso(vr_class.created_at),
         'archived_at': training.iso(vr_class.archived_at),
-        'learners': sorted(({'uid': place.user.uid, 'added_at': training.iso(place.added_at)} for place in vr_class.places),
-                           key=lambda learner: learner['uid']),
+        'group': vr_class.group(),
+        'learners': sorted(({'uid': place.user.uid, 'added_at': training.iso(place.added_at), 'new': bool(place.is_new)}
+                            for place in vr_class.places), key=lambda learner: learner['uid']),
+        'teachers': sorted(({'uid': teacher.user.uid, **_added(teacher)} for teacher in vr_class.teachers),
+                           key=lambda teacher: teacher['uid']),
+        'open_places': sorted(({'ocs_uid': place.ocs_uid, 'name': place.name, **_added(place)} for place in vr_class.open_places),
+                              key=lambda place: place['ocs_uid']),
     } for vr_class in classes]
 
 
@@ -415,6 +484,29 @@ def _import(rows, kind, model, build):
     return stats
 
 
+def _import_teachers(vr_class, rows, owner, note):
+    held = {owner}
+    for row in rows:
+        user = _user(row.get('uid')) if isinstance(row, dict) else None
+        if user is None:
+            note(f'no user for the teacher {row!r}')
+        elif user not in held:
+            held.add(user)
+            adder = _user(row.get('added_by'))
+            vr_class.teachers.append(VRClassTeacher(user=user, added_by=adder.id if adder else None,
+                                                    added_at=parse_time(row.get('added_at')) or now()))
+
+
+def _import_open_places(vr_class, rows, note):
+    for row in rows:
+        ocs_uid, name = (read_ocs_uid(row.get('ocs_uid')), read_name(row.get('name'))) if isinstance(row, dict) else (None, None)
+        if ocs_uid is None or name is None:
+            note(f"the open place {row!r} can't be used")
+        elif vr_class.open_place_of(ocs_uid) is None:
+            adder = _user(row.get('added_by'))
+            vr_class.open_places.append(VRClassOpenPlace(ocs_uid, name, adder.id if adder else None, parse_time(row.get('added_at'))))
+
+
 def import_classes(rows):
     def build(row, note):
         if not isinstance(row.get('name'), str) or not NAME_MIN <= len(row['name']) <= NAME_MAX:
@@ -426,7 +518,14 @@ def import_classes(rows):
             if user is None:
                 note(f"no user for the learner {learner.get('uid')!r}")
                 continue
-            vr_class.places.append(VRClassLearner(user=user, added_at=parse_time(learner.get('added_at')) or now()))
+            vr_class.places.append(VRClassLearner(user=user, added_at=parse_time(learner.get('added_at')) or now(),
+                                                  is_new=learner.get('new') is True))
+        # An export from before OCS accounts has none of these.
+        vr_class.set_group(read_group(row.get('group')))
+        if row.get('group') is not None and vr_class.group() is None:
+            note(f"the group {row['group']!r} can't be used")
+        _import_teachers(vr_class, row.get('teachers') or [], owner, note)
+        _import_open_places(vr_class, row.get('open_places') or [], note)
         return vr_class
     return _import(rows, 'VRClass', VRClass, build)
 
