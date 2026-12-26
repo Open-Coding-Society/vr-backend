@@ -64,7 +64,7 @@ def picker_row(account, ocs_uid):
         'uid': account.uid,
         'ocs_uid': ocs_uid,
         'name': account.name,
-        'role': account.role if account.is_staff() or not ocs_link.is_staff(account) else 'Teacher',
+        'role': account.role if account.is_staff() or not ocs_link.is_staff(account) else account_types.ocs_role('teacher'),
         'active': account.active,
         'sections': [section.abbreviation for section in account.sections],
     }

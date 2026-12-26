@@ -36,7 +36,7 @@ from flask import current_app, g, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from __init__ import db
-from model import permissions
+from model import account_types, permissions
 from model.ocs_link import OCS_ID_MAX, TEXT_MAX, OcsPerson, joined_uids, link_for, uid_key
 
 DEFAULT_ADDRESS = "https://flask.opencodingsociety.com"
@@ -202,10 +202,10 @@ def opted_in():
 def _role(answer):
     """What this person may do here. Never Admin, whatever OCS says."""
     if answer["limited"] is True:
-        return "Guest"
+        return account_types.ocs_role("limited")
     if answer["is_teacher"] is True or answer["is_admin"] is True or uid_key(answer["uid"]) in current_app.config["OCS_VR_TEACHERS"]:
-        return "Teacher"
-    return "User"
+        return account_types.ocs_role("teacher")
+    return account_types.ocs_role("other")
 
 
 def identify():

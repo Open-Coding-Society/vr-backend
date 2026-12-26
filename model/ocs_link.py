@@ -178,8 +178,8 @@ def _free_uid(ocs_uid):
 
 def _make_account(person):
     uid, uid_taken = _free_uid(person.uid)
-    # The role saved here is always User. A teacher is one because OCS says so on every request (User.role).
-    user = User(name=person.name, uid=uid, password=random_password(), role='User')
+    # The role saved here is never a teacher's. A teacher is one because OCS says so on every request (User.role).
+    user = User(name=person.name, uid=uid, password=random_password(), role=account_types.ocs_role('other'))
     user.active = True
     user.last_verified = training.utcnow()
     link = OcsLink(person, user, uid_taken=uid_taken)
@@ -275,7 +275,7 @@ def import_links(rows):
         number, role = row.get('ocs_id'), row.get('role')
         if isinstance(number, bool) or not isinstance(number, int) or not 0 < number <= OCS_ID_MAX or not row.get('ocs_uid'):
             raise ValueError('no usable ocs_id and ocs_uid')
-        if role not in ('Teacher', 'User', 'Guest'):
+        if role not in account_types.ocs_roles():
             raise ValueError(f'{role!r} is not a role an OCS person has here')
         person = OcsPerson(number, row['ocs_uid'], row.get('name') or row['ocs_uid'], role)
         if OcsLink.of(person):
