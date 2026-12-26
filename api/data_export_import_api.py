@@ -33,6 +33,7 @@ from model.vr_assignment import (
     VRAssignment, VRAssignmentLearner, VRClass, VRClassLearner,
     export_assignments, export_classes, import_assignments, import_classes,
 )
+from model.ocs_link import OcsJoinedUid, OcsLink, export_joined_uids, export_links, import_joined_uids, import_links
 from model.event import Event, EventFile, EventParticipant
 from model.event_backup import export_events, import_events
 from api.request_body import json_object
@@ -74,6 +75,8 @@ MIGRATED_MODELS = {
     'route_searches':           RouteSearch,  # This code was generated using Claude (Anthropic).
     'resource_items':           ResourceItem,  # This code was generated using Claude (Anthropic).
     'vr_profiles':              VRProfile,  # This code was generated using Claude (Anthropic).
+    'ocs_links':                OcsLink,
+    'ocs_joined_uids':          OcsJoinedUid,
     'vr_classes':               VRClass,
     'vr_class_learners':        VRClassLearner,
     'vr_assignments':           VRAssignment,
@@ -172,6 +175,8 @@ class ExportAllData(Resource):
                 'route_searches': export_searches(),  # This code was generated using Claude (Anthropic).
                 'resource_items': export_items(),  # This code was generated using Claude (Anthropic).
                 'vr_profiles': export_profiles(),  # This code was generated using Claude (Anthropic).
+                'ocs_links': export_links(),
+                'ocs_joined_uids': export_joined_uids(),
                 'vr_classes': export_classes(),
                 'vr_assignments': export_assignments(),
                 'presence': export_presence(),
@@ -368,6 +373,8 @@ class ImportAllData(Resource):
             'route_searches': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
             'resource_items': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
             'vr_profiles': {'imported': 0, 'failed': 0, 'errors': []},  # This code was generated using Claude (Anthropic).
+            'ocs_links': {'imported': 0, 'failed': 0, 'errors': []},
+            'ocs_joined_uids': {'imported': 0, 'failed': 0, 'errors': []},
             'vr_classes': {'imported': 0, 'failed': 0, 'errors': []},
             'vr_assignments': {'imported': 0, 'failed': 0, 'errors': []},
         }
@@ -447,6 +454,11 @@ class ImportAllData(Resource):
             # This code was generated using Claude (Anthropic).
             if 'vr_profiles' in data:
                 results['vr_profiles'] = import_profiles(data['vr_profiles'])
+            # Who belongs to which OCS person (depend on users), then the user IDs kept for them (see model/ocs_link.py)
+            if 'ocs_links' in data:
+                results['ocs_links'] = import_links(data['ocs_links'])
+            if 'ocs_joined_uids' in data:
+                results['ocs_joined_uids'] = import_joined_uids(data['ocs_joined_uids'])
             # OCS VR classes (depend on users), then their assignments (see model/vr_assignment.py)
             if 'vr_classes' in data:
                 results['vr_classes'] = import_classes(data['vr_classes'])
@@ -1677,6 +1689,37 @@ def _export_page(model, name, export):
                     'has_next': pagination.has_next, 'has_prev': pagination.has_prev})
 
 
+class ExportOcsLinks(Resource):
+    """Export which account belongs to which OCS person (model/ocs_link.py)."""
+    @token_required(account_types.admin_role())
+    def get(self):
+        return _export_page(OcsLink, 'ocs_links', export_links)
+
+
+class ImportOcsLinks(Resource):
+    """Import the links to OCS people only, after the users. Never changes a link that is already here."""
+    @token_required(account_types.admin_role())
+    def post(self):
+        result = import_links(json_object().get('ocs_links', []))
+        return jsonify({'ocs_links': result, 'message': 'OCS links import complete'})
+
+
+class ExportOcsJoinedUids(Resource):
+    """Export the user IDs that were joined into an account (model/ocs_link.py)."""
+    @token_required(account_types.admin_role())
+    def get(self):
+        return _export_page(OcsJoinedUid, 'ocs_joined_uids', export_joined_uids)
+
+
+class ImportOcsJoinedUids(Resource):
+    """Import the joined user IDs only, after the users: an account that isn't here yet can't be made with one of them
+    any more."""
+    @token_required(account_types.admin_role())
+    def post(self):
+        result = import_joined_uids(json_object().get('ocs_joined_uids', []))
+        return jsonify({'ocs_joined_uids': result, 'message': 'Joined user IDs import complete'})
+
+
 class ExportVRClasses(Resource):
     """Export the OCS VR classes with their learners (model/vr_assignment.py)."""
     @token_required(account_types.admin_role())
@@ -1786,6 +1829,8 @@ api.add_resource(ExportPcBuilds, '/pc_builds')  # This code was generated using 
 api.add_resource(ExportRouteSearches, '/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportResourceItems, '/resource_items')  # This code was generated using Claude (Anthropic).
 api.add_resource(ExportVRProfiles, '/vr_profiles')  # This code was generated using Claude (Anthropic).
+api.add_resource(ExportOcsLinks, '/ocs_links')
+api.add_resource(ExportOcsJoinedUids, '/ocs_joined_uids')
 api.add_resource(ExportVRClasses, '/vr_classes')
 api.add_resource(ExportVRAssignments, '/vr_assignments')
 api.add_resource(ExportPresence, '/presence')
@@ -1810,6 +1855,8 @@ api.add_resource(ImportPcBuilds, '/import/pc_builds')  # This code was generated
 api.add_resource(ImportRouteSearches, '/import/route_searches')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportResourceItems, '/import/resource_items')  # This code was generated using Claude (Anthropic).
 api.add_resource(ImportVRProfiles, '/import/vr_profiles')  # This code was generated using Claude (Anthropic).
+api.add_resource(ImportOcsLinks, '/import/ocs_links')
+api.add_resource(ImportOcsJoinedUids, '/import/ocs_joined_uids')
 api.add_resource(ImportVRClasses, '/import/vr_classes')
 api.add_resource(ImportVRAssignments, '/import/vr_assignments')
 api.add_resource(ImportPresence, '/import/presence')

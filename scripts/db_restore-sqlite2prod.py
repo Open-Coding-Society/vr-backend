@@ -57,6 +57,8 @@ IMPORT_ENDPOINTS = {
     'route_searches':         '/api/export/import/route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items':         '/api/export/import/resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles':            '/api/export/import/vr_profiles',  # This code was generated using Claude (Anthropic).
+    'ocs_links':              '/api/export/import/ocs_links',  # after users: each one needs its account
+    'ocs_joined_uids':        '/api/export/import/ocs_joined_uids',  # after users and ocs_links
     'vr_classes':             '/api/export/import/vr_classes',  # after users: a learner without an account is left out for good
     'vr_assignments':         '/api/export/import/vr_assignments',  # after vr_classes: each one needs its class
     'presence':               '/api/export/import/presence',  # one bundle, see model/presence_backup.py
@@ -71,6 +73,8 @@ LARGE_DATA_TYPES = {
     'route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles',  # This code was generated using Claude (Anthropic).
+    'ocs_links',
+    'ocs_joined_uids',
     'vr_classes',
     'vr_assignments',
 }
@@ -211,6 +215,10 @@ def read_local_data_from_db():
             from model.vr_profile import export_profiles
             all_data['vr_profiles'] = export_profiles()
             print(f"    Found {len(all_data['vr_profiles'])} VR profiles")
+            from model.ocs_link import export_joined_uids, export_links
+            all_data['ocs_links'] = export_links()
+            all_data['ocs_joined_uids'] = export_joined_uids()
+            print(f"    Found {len(all_data['ocs_links'])} OCS links and {len(all_data['ocs_joined_uids'])} joined user IDs")
             from model.vr_assignment import export_assignments, export_classes
             all_data['vr_classes'] = export_classes()
             all_data['vr_assignments'] = export_assignments()
@@ -424,7 +432,8 @@ def verify_push(cookies):
         return False
 
     with app.app_context():
-        local = local_counts()
+        from model.ocs_link import link_counts
+        local = {**local_counts(), **link_counts()}
 
     # Seed users/topics were filtered out of the upload, but production created
     # its own copies via generate_data(), so those rows exist on both sides.

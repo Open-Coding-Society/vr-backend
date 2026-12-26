@@ -52,7 +52,7 @@ class GitHubUserAPI(Resource):
         try:
             current_user = g.current_user
             github_user_resource = GitHubUser()
-            response = github_user_resource.get(current_user.uid)
+            response = github_user_resource.get(current_user.github_uid)
             
             if response[1] != 200:
                 return response
@@ -67,7 +67,7 @@ class UserProfileLinks(Resource):
         try:
             current_user = g.current_user
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_profile_links(current_user.uid)
+            response = github_user_resource.get_profile_links(current_user.github_uid)
             
             if response[1] != 200:
                 return response
@@ -89,7 +89,7 @@ class UserCommits(Resource):
             start_date, end_date = get_date_range(body)
 
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_commit_stats(current_user.uid, start_date, end_date)
+            response = github_user_resource.get_commit_stats(current_user.github_uid, start_date, end_date)
             
             if response[1] != 200:
                 return response
@@ -110,7 +110,7 @@ class UserPrs(Resource):
             start_date, end_date = get_date_range(body)
 
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_pr_stats(current_user.uid, start_date, end_date)
+            response = github_user_resource.get_pr_stats(current_user.github_uid, start_date, end_date)
             
             if response[1] != 200:
                 return response
@@ -132,7 +132,7 @@ class UserIssues(Resource):
             start_date, end_date = get_date_range(body)
 
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_issue_stats(current_user.uid, start_date, end_date)
+            response = github_user_resource.get_issue_stats(current_user.github_uid, start_date, end_date)
             
             if response[1] != 200:
                 return response
@@ -154,7 +154,7 @@ class UserIssueComments(Resource):
             start_date, end_date = get_date_range(body)
 
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_issue_comment_stats(current_user.uid, start_date, end_date)
+            response = github_user_resource.get_issue_comment_stats(current_user.github_uid, start_date, end_date)
             
             if response[1] != 200:
                 return response
@@ -176,7 +176,7 @@ class UserReceivedIssueComments(Resource):
             start_date, end_date = get_date_range(body)
 
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_total_received_issue_comments(current_user.uid, start_date, end_date)
+            response = github_user_resource.get_total_received_issue_comments(current_user.github_uid, start_date, end_date)
             
             if response[1] != 200:
                 return response
@@ -235,7 +235,7 @@ class AdminUserIssues(Resource):
 
             # Fetch submitted issue data for the specific user
             github_user_resource = GitHubUser()
-            response = github_user_resource.get_issue_stats(user.uid, start_date, end_date)
+            response = github_user_resource.get_issue_stats(user.github_uid, start_date, end_date)
 
             # Check if response is None or doesn't have the expected structure
             if response is None or len(response) < 2:
@@ -278,7 +278,7 @@ class AdminUserCommits(Resource):
             github_user_resource = GitHubUser()
             
             # Retrieve the commit statistics for the given user, filtered by the date range
-            response = github_user_resource.get_commit_stats(user.uid, start_date, end_date)
+            response = github_user_resource.get_commit_stats(user.github_uid, start_date, end_date)
             
             if response is None or len(response) < 2:
                 return {'message': 'Error fetching commits for this user'}, 500
