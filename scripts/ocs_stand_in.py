@@ -5,6 +5,8 @@ A stand-in for the OCS Flask server's sign-in, for running OCS VR on one compute
   python scripts/ocs_stand_in.py                    only the stand-in, on http://localhost:8597
   python scripts/ocs_stand_in.py --with-backend     the stand-in, and this backend on http://localhost:8587 asking it.
                                                     The backend gets a new throwaway database every time; --keep keeps it
+  python scripts/ocs_stand_in.py --join people.csv  scripts/ocs_accounts.py's join on that database, while the two run or
+                                                    after. A dry run without --apply
 
 It answers like OCS Flask (api/user.py there):
 
@@ -188,20 +190,33 @@ def create_app(people=PEOPLE):
     return app
 
 
-def run_backend(port, stand_in_port, keep):
-    """This backend with a throwaway database and its own cookie names, asking the stand-in who somebody is."""
+def backend_app(port, stand_in_port, fresh):
+    """This backend's app with its own cookie names, asking the stand-in, on the throwaway database of its port."""
     os.environ.update({"OCS_AUTH_URL": f"http://localhost:{stand_in_port}", "JWT_TOKEN_NAME": "jwt_vr", "SESSION_COOKIE_NAME": "sess_vr",
                        "SECRET_KEY": secrets.token_hex(32), "IS_PRODUCTION": "false", "DB_ENDPOINT": "", "FLASK_PORT": str(port)})
     os.chdir(REPO)
     sys.path.insert(0, REPO)
     path = os.path.join(REPO, "instance", "volumes", f"ocs_stand_in_{port}.db")  # two of them can run at once
-    if os.path.exists(path) and not keep:
+    if os.path.exists(path) and fresh:
         os.remove(path)
     import __init__ as package
     from sqlalchemy import create_engine
-    app, db = package.app, package.db
+    with package.app.app_context():
+        package.db.engines[None] = create_engine(f"sqlite:///{path}")
+    return package.app, package.db
+
+
+def join(port, stand_in_port, file, apply):
+    app, _ = backend_app(port, stand_in_port, fresh=False)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ocs_accounts
+    sys.argv = ["ocs_accounts.py", "join", file] + (["--apply"] if apply else [])
+    return ocs_accounts.main()
+
+
+def run_backend(port, stand_in_port, keep):
+    app, db = backend_app(port, stand_in_port, fresh=not keep)
     with app.app_context():
-        db.engines[None] = create_engine(f"sqlite:///{path}")
         import main  # noqa: F401  registers every model and route
         from model.ocs_link import OcsJoinedUid, OcsLink, OcsPerson
         from model.user import User
@@ -224,6 +239,8 @@ def main():
     parser.add_argument("--with-backend", action="store_true", help="start this backend too")
     parser.add_argument("--backend-port", type=int, default=8587)
     parser.add_argument("--keep", action="store_true", help="keep the backend's database from the last time")
+    parser.add_argument("--join", metavar="FILE", help="join old accounts in the backend's database (see scripts/ocs_accounts.py)")
+    parser.add_argument("--apply", action="store_true", help="with --join: really do it")
     parser.add_argument("--mode", choices=MODES, default="ok")
     parser.add_argument("--only-backend", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -231,6 +248,8 @@ def main():
         parser.error("this lets anybody in as anybody, so it doesn't run where IS_PRODUCTION is true")
     if args.only_backend:
         return run_backend(args.backend_port, args.port, args.keep)
+    if args.join:
+        return join(args.backend_port, args.port, os.path.abspath(args.join), args.apply)
     app = create_app()
     app.config["MODE"] = args.mode
     print(f"OCS stand-in: http://localhost:{args.port}/stand-in", flush=True)
@@ -248,4 +267,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
