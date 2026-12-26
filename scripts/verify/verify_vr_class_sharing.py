@@ -320,8 +320,19 @@ def main():
     visit(51, "T.new", "Terry", "Teacher")
     visit(52, "G.new", "Gus", "Guest")
     now_has = body_of(owner.get(url))["class"]
-    check("a teacher or a guest doesn't take the place, which stays open", {"t.new", "g.new"} <= {p["ocs_uid"] for p in now_has.get("open_places", [])}
-          and not {"T.new", "G.new"} & {line["uid"] for line in now_has["learners"]}, now_has)
+    waiting = {p["ocs_uid"] for p in now_has.get("open_places", [])}
+    check("a guest doesn't take the place, which stays open", "g.new" in waiting and "G.new" not in {line["uid"] for line in now_has["learners"]}, now_has)
+    check("a place kept for somebody who turns out to be a teacher is gone, and they are no learner", "t.new" not in waiting
+          and "T.new" not in {line["uid"] for line in now_has["learners"]}, now_has)
+    with app.app_context():  # a place that is still there, however it came about
+        db.session.execute(text("INSERT INTO vr_class_open_places (class_id, ocs_uid, uid_key, key_hash, name, added_at)"
+                                f" VALUES ({room}, 't.new', 't.new', 'made up for t', 'T', '2026-01-01 00:00:00')"))
+        db.session.commit()
+    r = owner.post(f"{url}/teachers", json={"uid": "T.NEW"})
+    now_has = body_of(owner.get(url))["class"]
+    check("and adding them as a teacher of the class takes such a place away too", r.status_code == 200 and "T.new" in [t["uid"] for t in now_has["teachers"]]
+          and "t.new" not in {p["ocs_uid"] for p in now_has["open_places"]}, now_has)
+    owner.delete(f"{url}/teachers/T.new")
     r = owner.post(f"{url}/learners", json={"ocs_people": [{"uid": "g.new", "name": "G"}]})
     check("adding a guest says why not", [line["uid"] for line in body_of(r)["refused"]] == ["g.new"] and "guest" in body_of(r)["refused"][0]["reason"].lower(), said(r))
     visit(52, "G.new", "Gus")

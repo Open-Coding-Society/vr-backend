@@ -127,16 +127,17 @@ def can_learn(user):
 
 def claim_open_places(link):
     """Give the person of this link every place that was kept for their OCS user ID. For their first visit, and later ones
-    (model/ocs_link.py link_for), whose commit saves it. A teacher or a guest gets none, and the places stay open until
-    they are a student."""
-    if can_learn(link.user) is not None:
+    (model/ocs_link.py link_for), whose commit saves it. A guest gets none, and the places stay open until they are a
+    student. A teacher was only in the group a class was made from, so theirs go."""
+    is_teacher = is_staff(link.user)
+    if can_learn(link.user) is not None and not is_teacher:
         return
     held = {class_id for (class_id,) in db.session.query(VRClassLearner.class_id).filter_by(user_id=link.user.id)}
     for place in VRClassOpenPlace.query.filter_by(uid_key=link.uid_key).all():
         # Compared again here: some databases find text that only looks alike.
         if place.uid_key != link.uid_key:
             continue
-        if place.class_id not in held:
+        if place.class_id not in held and not is_teacher:
             db.session.add(VRClassLearner(class_id=place.class_id, user_id=link.user.id, user=link.user, added_at=now(), is_new=True))
             held.add(place.class_id)
         db.session.delete(place)

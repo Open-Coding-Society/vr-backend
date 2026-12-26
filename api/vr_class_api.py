@@ -290,6 +290,9 @@ class VRClassAPI:
                 if len(vr_class.teachers) >= vr_assignment.TEACHERS_MAX:
                     raise VRClassError(f'A class can have at most {vr_assignment.TEACHERS_MAX} teachers besides its owner')
                 vr_class.teachers.append(VRClassTeacher(user_id=link.user.id, user=link.user, added_by=g.current_user.id))
+                kept = vr_class.open_place_of(uid)
+                if kept is not None:  # from the OCS group they are in with their students
+                    vr_class.open_places.remove(kept)
                 db.session.commit()
                 _log_added(f'teacher uid={link.user.uid!r}', vr_class)
             return {'teachers': vr_class.read_teachers(ocs_uids(vr_class.staff_ids()))}, 200
