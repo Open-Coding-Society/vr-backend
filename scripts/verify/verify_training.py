@@ -277,7 +277,11 @@ def main():
     r = bob.get("/api/learners/bob/progress")
     check("a learner with no sessions gets an empty report (200)", r.status_code == 200 and r.get_json()["summary"]["sessions_started"] == 0, r.get_data(as_text=True)[:120])
     r = teacher.get("/api/learners/ada/progress")
-    check("a Teacher reads any learner's progress (200)", r.status_code == 200 and r.get_json()["summary"]["sessions_completed"] == 3, r.get_data(as_text=True)[:120])
+    check("a Teacher can't read the progress of somebody who is in no class of theirs (404)", r.status_code == 404 and "Ada" not in r.get_data(as_text=True), r.get_data(as_text=True)[:120])
+    class_id = teacher.post("/api/vr/classes", json={"name": "Period 1"}).get_json()["class"]["id"]
+    teacher.post(f"/api/vr/classes/{class_id}/learners", json={"uids": ["ada"]})
+    r = teacher.get("/api/learners/ada/progress")
+    check("a Teacher reads the progress of a learner in their class (200)", r.status_code == 200 and r.get_json()["summary"]["sessions_completed"] == 3, r.get_data(as_text=True)[:120])
     r = teacher.get("/api/learners/nobody-here/progress")
     check("a Teacher asking for a learner that does not exist gets a 404", r.status_code == 404, r.status_code)
 
