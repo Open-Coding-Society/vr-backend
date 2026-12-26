@@ -74,6 +74,7 @@ from model.route import RouteSearch  # This code was generated using Claude (Ant
 from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
 from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
 from model.vr_assignment import VRAssignment, VRClass
+from model.ocs_link import OcsJoinedUid, OcsLink  # which account belongs to which OCS person
 from model.event import Event, EventParticipant, EventFile
 from hacks.jokes import initJokes 
 # from model.announcement import Announcement ##temporary revert
