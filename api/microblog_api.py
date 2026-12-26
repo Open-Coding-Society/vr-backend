@@ -235,12 +235,6 @@ class MicroBlogAPI:
            body = json_object()
 
 
-           # --- Debug info (helps diagnose issues) ---
-           print("DEBUG current_user:", current_user)
-           print("DEBUG current_user.id:", getattr(current_user, "id", None))
-           print("DEBUG body:", body)
-
-
            # --- Validate request body ---
            if not body:
                return {'message': 'Request body is required'}, 400
