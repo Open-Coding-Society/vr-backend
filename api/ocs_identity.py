@@ -15,6 +15,9 @@ and keeps a good answer for a minute at most. When the OCS server can't be asked
 model/ocs_link.py says which account here belongs to that person. What they may do comes from OCS on every request:
 somebody who is a teacher there is a Teacher here, and nobody is ever an Admin that way.
 
+A page can say who it was opened for:  X-VR-Person: <their user ID here>, percent-encoded. When somebody else has signed in
+since, in another tab, the answer is 409 before anything is read or done, so a change can't go out under their name.
+
 Settings (.env):
   OCS_AUTH_URL       the OCS server, https://flask.opencodingsociety.com by default. Must be https, except on this computer
   OCS_VR_TEACHERS    OCS user IDs that are teachers here although OCS doesn't say so, with commas between. Empty by default
@@ -29,7 +32,7 @@ import unicodedata
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as TookTooLong
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import requests
 from flask import current_app, g, request
@@ -237,6 +240,15 @@ def refusal(user):
     return Refused(403, "Your OCS VR account is switched off. Ask your teacher.").answer
 
 
+def _is_for_somebody_else():
+    """Whether the page that sent this was opened for another person than the one who is signed in now."""
+    try:
+        expected = unquote(request.headers["X-VR-Person"], errors="strict")
+    except UnicodeDecodeError:
+        return True
+    return expected != request.identified_caller[0].uid
+
+
 def _origin_is_ours(origin):
     if origin == WEBSITE:
         return True
@@ -254,6 +266,12 @@ def _check_request():
     # The browser adds the cookie to a request from any page, so a change has to come from our own website.
     if request.method not in SAFE and _header_token() is None and not _origin_is_ours(request.headers.get("Origin")):
         return Refused(403, "This change has to come from the OCS website.").answer
+    if "X-VR-Person" in request.headers:
+        request.identified_caller = identify()  # where api/authorize.py's identify looks first
+        if request.identified_caller[0] is None:
+            return request.identified_caller[1]
+        if _is_for_somebody_else():
+            return {"message": "Somebody else is signed in now.", "changed_person": True}, 409
     method = "GET" if request.method == "HEAD" else request.method
     if permissions.who_may_call(method, request.url_rule.rule) == "session":
         return Refused(403, "This page is for the OCS VR site's own sign-in.").answer

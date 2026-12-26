@@ -206,6 +206,47 @@ def main():
     check("the same user ID with another OCS id is somebody else, with their own account",
           (first["uid"], second["uid"], second["uid_taken"]) == ("ocs_teacher2", "ocs_teacher2-ocs", True) and first["id"] != second["id"], (first["uid"], second["uid"]))
 
+    # ---- A page that was opened for one person, and then somebody else signs in
+    shared = browser("ocs_ada")
+    for_ada = {**BROWSER, "Origin": HERE, "X-VR-Person": "ocs_ada"}
+    rows = in_db("SELECT count(*) FROM training_sessions")
+    check("a page that says who it was opened for works for that person", shared.get("/api/vr/assignments", headers=for_ada).status_code == 200)
+    shared.set_cookie(ocs_identity.OCS_COOKIE, token("ocs_ben"))
+    changed = {"message": "Somebody else is signed in now.", "changed_person": True}
+    answers = [shared.get("/api/vr/assignments", headers=for_ada), shared.get("/api/id", headers=for_ada),
+               shared.post("/api/sessions/start", json={"module": "build_network.switch"}, headers=for_ada), shared.get("/api/jokes/count", headers=for_ada)]
+    check("right after somebody else signed in, all it sends is a 409, though the first person's answer is still remembered",
+          [(r.status_code, r.get_json()) for r in answers] == [(409, changed)] * 4, [said(r) for r in answers])
+    check("   and nothing was saved", in_db("SELECT count(*) FROM training_sessions") == rows)
+    check("   while a page of theirs works", shared.get("/api/vr/assignments", headers={**for_ada, "X-VR-Person": "ocs_ben"}).status_code == 200)
+    check("   and one that doesn't say works as before", shared.get("/api/vr/assignments", headers=BROWSER).status_code == 200)
+    shared.delete_cookie(ocs_identity.OCS_COOKIE)
+    r = shared.get("/api/jokes/count", headers=for_ada)
+    check("   and when nobody is signed in it is a 401", r.status_code == 401, said(r))
+    r = browser("zz_admin").get("/api/id", headers={**BROWSER, "X-VR-Person": "zz_admin"})
+    check("the user ID here counts, and not the one on OCS", r.status_code == 409, said(r))
+    with app.app_context():
+        from model.ocs_link import OcsJoinedUid
+        db.session.add(OcsJoinedUid("ocs_ada-ocs", User.query.filter_by(_uid="ocs_ada").first()))
+        db.session.commit()
+    r = browser("ocs_ada").get("/api/id", headers=for_ada)
+    check("somebody who was joined sees the old user ID in their answer", r.get_json()["joined_uids"] == ["ocs_ada-ocs"], said(r))
+    r = browser("ocs_ada").get("/api/id", headers={**for_ada, "X-VR-Person": "ocs_ada-ocs"})
+    check("   but a page opened for the old one has to ask again", r.status_code == 409, said(r))
+    ocs.config["PEOPLE"]["zoë + 100% ñ"] = ocs_stand_in.person(130, "zoë + 100% ñ", "Zoë Example")
+    zoe = browser("zoë + 100% ñ")
+    uid = zoe.get("/api/id", headers=BROWSER).get_json()["uid"]
+    from urllib.parse import quote
+    check("a user ID with odd characters works percent-encoded", uid == "zoë + 100- ñ" and zoe.get("/api/id", headers={**BROWSER, "X-VR-Person": quote(uid)}).status_code == 200, uid)
+    for label, value in (("empty", ""), ("half a character", "%C3"), ("in capitals", "OCS_ADA"), ("with a space", "ocs_ada%20"), ("a list", "ocs_ada, ocs_ben")):
+        r = browser("ocs_ada").get("/api/id", headers={**BROWSER, "X-VR-Person": value})
+        check(f"a header that is {label} isn't this person", r.status_code == 409, said(r))
+    r = browser(vr="zz_student").get("/api/id", headers={"X-VR-Person": "somebody"})
+    check("without the opt-in the header means nothing", r.status_code == 200, said(r))
+    r = app.test_client().options("/api/id", headers={"Origin": "https://pages.opencodingsociety.com", "Access-Control-Request-Method": "GET",
+                                                      "Access-Control-Request-Headers": "x-ocs-account,x-vr-person"})
+    check("a browser may send it (CORS)", "x-vr-person" in r.headers.get("Access-Control-Allow-Headers", "").lower(), dict(r.headers))
+
     # ---- Attacks: tokens
     forget()
     made_up = ("eyJhbGciOiJIUzI1NiJ9.eyJfdWlkIjoib2NzX3RlYWNoZXIifQ.c2lnbmF0dXJl", token("ocs_teacher")[:-4] + "AAAA")
