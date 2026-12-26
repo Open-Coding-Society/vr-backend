@@ -127,13 +127,13 @@ def _call_gemini(payload):
     if not server:
         return {'message': 'Gemini server not configured'}, 500
 
-    endpoint = f"{server}?key={api_key}"
+    endpoint = server
 
     try:
         for attempt in range(1, MAX_GEMINI_RETRIES + 1):
             response = requests.post(
                 endpoint,
-                headers={'Content-Type': 'application/json'},
+                headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
                 json=payload,
                 timeout=90
             )
@@ -506,7 +506,7 @@ class GeminiAPI:
                 return {'message': 'Gemini server not configured'}, 500
 
             # Build the endpoint URL
-            endpoint = f"{server}?key={api_key}"
+            endpoint = server
 
             # Default prompt for citation analysis, can be overridden
             default_prompt = "Please look at this text for correct academic citations, and recommend APA references for each area of concern"
@@ -530,7 +530,7 @@ class GeminiAPI:
 
                 response = requests.post(
                     endpoint,
-                    headers={'Content-Type': 'application/json'},
+                    headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
                     json=payload,
                     timeout=90
                 )
@@ -616,7 +616,7 @@ class GeminiAPI:
 
             if api_key and server:
                 try:
-                    test_endpoint = f"{server}?key={api_key}"
+                    test_endpoint = server
                     test_payload = {
                         "contents": [{
                             "parts": [{"text": "Hello"}]
@@ -625,7 +625,7 @@ class GeminiAPI:
 
                     response = requests.post(
                         test_endpoint,
-                        headers={'Content-Type': 'application/json'},
+                        headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
                         json=test_payload,
                         timeout=10
                     )
@@ -795,7 +795,7 @@ class GeminiAPI:
                 debug_info['error'] = 'Missing API configuration'
                 return debug_info, 500
 
-            endpoint = f"{server}?key={api_key}"
+            endpoint = server
             debug_info['endpoint'] = endpoint
 
             test_payload = {
@@ -807,7 +807,7 @@ class GeminiAPI:
             try:
                 response = requests.post(
                     endpoint,
-                    headers={'Content-Type': 'application/json'},
+                    headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
                     json=test_payload,
                     timeout=30
                 )
