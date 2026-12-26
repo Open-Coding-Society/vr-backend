@@ -11,6 +11,7 @@ Exit:   0 all checks passed, 1 otherwise.
 """
 import hashlib, importlib.util, json, logging, os, socket, sqlite3, subprocess, sys, tempfile, threading, time, unicodedata, warnings
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
@@ -247,6 +248,22 @@ def main():
         db.session.rollback()
     check("nobody has it", rows("SELECT COUNT(*) FROM users WHERE lower(trim(_uid)) IN ('ana-ocs', 'late')") == [(0,)])
 
+    # ---- GitHub knows people by their OCS user ID
+    import api.analytics as analytics
+    asked = []
+    with app.app_context():
+        user = link_for(person(70, "sam")).user
+        user.set_password(PASSWORD)
+        db.session.commit()
+    sam_ocs = client_for("sam-ocs")
+    names = [name for name in vars(analytics.GitHubUser) if name == "get" or name.startswith("get_")] + ["get_issue_comment_stats"]
+    with patch.multiple(analytics.GitHubUser, create=True, **{name: lambda _self, uid, *_: asked.append(uid) or ({}, 200) for name in names}):
+        for client, suffixes in ((sam_ocs, [f"github/user{part}" for part in ("", "/profile_links", "/commits", "/prs", "/issues", "/issue_comments", "/received_issue_comments")]),
+                                 (boss, ["commits/sam-ocs", "issues/sam-ocs"]), (sam, ["github/user"])):
+            for suffix in suffixes:
+                client.get(f"/api/analytics/{suffix}", json={})
+    check("GitHub is always asked about the OCS user ID, and somebody without a link about the one here", asked == ["sam"] * 10, asked)
+
     # ---- Backup and restore
     visit(60, "Zoe", "Teacher")
     with app.app_context():
@@ -257,7 +274,7 @@ def main():
     everything = boss.get("/api/export/all").get_json()
     counts = boss.get("/api/export/counts").get_json()["counts"]
     check("export all, the paged exports and the counts carry both tables", all(everything[name] == paged[name] and counts[name] == len(paged[name]) for name in names)
-          and [len(paged[name]) for name in names] == [2, 2], {name: len(paged[name]) for name in names})
+          and [len(paged[name]) for name in names] == [3, 2], {name: len(paged[name]) for name in names})
     check("without an email or a password", "email" not in json.dumps(paged) and "pbkdf2" not in json.dumps(paged))
     for name in names:
         for who, client, status in (("a visitor", app.test_client(), 401), ("a learner", sam, 403)):
@@ -279,11 +296,11 @@ def main():
     pull.fetch_remote_counts = push.fetch_remote_counts = lambda _cookies: (dict(counts), None)
     pull.report_reconciliation = push.report_reconciliation = lambda source, target, *_: asked.update(source=source, target=target) or True
     pull.verify_pull({}, 0), push.verify_push({})
-    check("and counts them when it compares", asked["source"]["ocs_links"] == asked["target"]["ocs_links"] == 2 and asked["source"]["ocs_joined_uids"] == 2)
+    check("and counts them when it compares", asked["source"]["ocs_links"] == asked["target"]["ocs_links"] == 3 and asked["source"]["ocs_joined_uids"] == 2)
 
-    changed = [dict(row, name="Somebody Else", role="Guest", uid="sam") for row in paged["ocs_links"]]
+    changed = [dict(row, name="Somebody Else", role="Guest", uid="ana") for row in paged["ocs_links"]]
     r = boss.post("/api/export/import", json={"ocs_links": changed, "ocs_joined_uids": paged["ocs_joined_uids"]}).get_json()["results"]
-    check("importing never changes a link that is there", r["ocs_links"]["skipped"] == 2 and r["ocs_joined_uids"]["skipped"] == 2 and boss.get("/api/export/ocs_links").get_json()["ocs_links"] == paged["ocs_links"], r["ocs_links"])
+    check("importing never changes a link that is there", r["ocs_links"]["skipped"] == 3 and r["ocs_joined_uids"]["skipped"] == 2 and boss.get("/api/export/ocs_links").get_json()["ocs_links"] == paged["ocs_links"], r["ocs_links"])
     r = boss.post("/api/export/import/ocs_links", json={"ocs_links": [dict(paged["ocs_links"][0], ocs_id=777)]}).get_json()["ocs_links"]
     check("nor gives an account that has a person to another one", (r["imported"], r["failed"]) == (0, 1), r)
     for label, bad in (("no id", {"ocs_id": None}), ("an id that is true", {"ocs_id": True}), ("no user ID", {"ocs_uid": ""}), ("a user ID that is a list", {"ocs_uid": ["x"]}),
@@ -299,7 +316,7 @@ def main():
         if way == "in one go":
             admin = client_for("filler")
             r = admin.post("/api/export/import", json={"users": users, **paged}).get_json()["results"]
-            check("importing everything into an empty database brings both tables in", (r["ocs_links"]["imported"], r["ocs_joined_uids"]["imported"]) == (2, 2), r)
+            check("importing everything into an empty database brings both tables in", (r["ocs_links"]["imported"], r["ocs_joined_uids"]["imported"]) == (3, 2), r)
         else:
             with app.app_context(), open(os.devnull, "w") as quiet, redirect_stdout(quiet):
                 pull.load_all({"users": users, **paged})
