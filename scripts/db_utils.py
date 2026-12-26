@@ -83,7 +83,8 @@ def is_default_user(uid):
 MIGRATED_TYPES = [
     'sections', 'users', 'topics', 'microblogs', 'posts', 'classrooms',
     'feedback', 'study', 'personas', 'user_personas',
-    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'pc_builds', 'route_searches', 'resource_items', 'vr_profiles', 'vr_classes', 'vr_assignments', 'presence', 'events',
+    'leaderboard', 'elementary_leaderboard', 'skill_snapshots', 'training_sessions', 'pc_builds', 'route_searches', 'resource_items', 'vr_profiles', 'vr_classes', 'vr_assignments',
+    'ocs_links', 'ocs_joined_uids', 'presence', 'events',
 ]
 
 
@@ -118,6 +119,8 @@ def local_counts():
     from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
     from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
     from model.vr_assignment import VRAssignment, VRAssignmentLearner, VRClass, VRClassLearner
+    from model.vr_class_people import VRClassOpenPlace, VRClassTeacher
+    from model.ocs_link import link_counts
     from main import db
 
     models = {
@@ -134,12 +137,15 @@ def local_counts():
         'vr_profiles': VRProfile,  # This code was generated using Claude (Anthropic).
         'vr_classes': VRClass,
         'vr_class_learners': VRClassLearner,
+        'vr_class_teachers': VRClassTeacher,
+        'vr_class_open_places': VRClassOpenPlace,
         'vr_assignments': VRAssignment,
         'vr_assignment_learners': VRAssignmentLearner,
     }
     counts = {name: model.query.count() for name, model in models.items()}
     counts['user_sections'] = UserSection.query.count()
     counts['classroom_students'] = db.session.query(classroom_student).count()
+    counts.update(link_counts())  # who belongs to which OCS person
     from model.presence_backup import presence_counts
     counts.update(presence_counts())  # same keys as /api/export/counts
     from model.event_backup import event_counts

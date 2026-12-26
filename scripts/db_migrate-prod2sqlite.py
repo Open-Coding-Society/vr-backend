@@ -1100,8 +1100,7 @@ def verify_pull(cookies, prod_seed_users):
         return False
 
     with app.app_context():
-        from model.ocs_link import link_counts
-        local = {**local_counts(), **link_counts()}
+        local = local_counts()
 
     # filter_default_data() dropped production's seed users and initUsers()
     # recreated them locally, so that many users are legitimately "missing".

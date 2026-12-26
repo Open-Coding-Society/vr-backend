@@ -29,6 +29,7 @@ from model.pc_build import PcBuild, export_builds, import_builds  # This code wa
 from model.route import RouteSearch, export_searches, import_searches  # This code was generated using Claude (Anthropic).
 from model.resource_item import ResourceItem, export_items, import_items  # This code was generated using Claude (Anthropic).
 from model.vr_profile import VRProfile, export_profiles, import_profiles  # This code was generated using Claude (Anthropic).
+from model.vr_class_people import VRClassOpenPlace, VRClassTeacher
 from model.vr_assignment import (
     VRAssignment, VRAssignmentLearner, VRClass, VRClassLearner,
     export_assignments, export_classes, import_assignments, import_classes,
@@ -79,6 +80,8 @@ MIGRATED_MODELS = {
     'ocs_joined_uids':          OcsJoinedUid,
     'vr_classes':               VRClass,
     'vr_class_learners':        VRClassLearner,
+    'vr_class_teachers':        VRClassTeacher,
+    'vr_class_open_places':     VRClassOpenPlace,
     'vr_assignments':           VRAssignment,
     'vr_assignment_learners':   VRAssignmentLearner,
     # Presence system (exported/imported together as one 'presence' bundle,

@@ -635,7 +635,8 @@ paths, so the rarely used rebuild is tested every time the common one is.
 `sections`, `users`, `topics`, `microblogs`, `posts`, `classrooms`, `feedback`, `study`,
 `personas`, `user_personas`, `leaderboard`, `elementary_leaderboard`, `skill_snapshots`,
 `training_sessions`, `pc_builds`, `route_searches`, `resource_items`, `vr_profiles`, `vr_classes`
-(with `vr_class_learners`), `vr_assignments` (with `vr_assignment_learners`), plus the `user_sections` and `classroom_students` association rows.
+(with `vr_class_learners`, `vr_class_teachers` and `vr_class_open_places`), `vr_assignments` (with
+`vr_assignment_learners`), `ocs_links`, `ocs_joined_uids`, plus the `user_sections` and `classroom_students` association rows.
 
 Import `users` before `vr_classes`, and `vr_classes` before `vr_assignments`, as `db_restore-sqlite2prod.py`
 does. A learner whose account doesn't exist yet when their class is imported is left out, and importing the class
