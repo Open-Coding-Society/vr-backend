@@ -24,7 +24,9 @@ What a row does:
     account is switched off, and its user ID stays kept for this person.
 
 It refuses a row, and changes nothing for it, when:
-  - no account has that vr_uid (capitals count), or it was joined into another account, or it is switched off,
+  - no account has that vr_uid (capitals count), or it was joined into another account,
+  - the account is switched off: the person would be locked out. Such rows are marked, and named together at the end, so
+    that staff can decide about each,
   - it is the last active Admin's account,
   - the account belongs to somebody else already, or the person to an account that wasn't made for them. --relink moves
     them, for somebody whose id or user ID on OCS has changed,
@@ -188,6 +190,10 @@ def _join_saves(old, new, apply, say, copies):
         for profile in (kept, other):
             _keep_copy(profile, copies)
     kept_save, other_save = _save_of(kept), _save_of(other)
+    if kept_save and other_save:
+        # The merge takes a reset for one that the other save hasn't heard of yet. These were two accounts, where a reset on
+        # one says nothing about the other. With the same resets in both, nothing is taken away.
+        other_save = {**other_save, 'reset_at': kept_save.get('reset_at')}
     now = training.utcnow()
     try:
         merged = vr_profile_merge.merge(kept_save, other_save, now)
@@ -277,6 +283,10 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
         say(f'RELINK: it is taken from ocs_uid {held.ocs_uid!r} (id {held.ocs_id}), who counts as somebody new from then on')
         if held.ocs_id != ocs_id and held.uid_key != uid_key(ocs_uid):
             say('NOTE: neither the id nor the user ID is the same. Make sure it is the same person')
+            # Those belong to whoever had the account until now, and the game would move their waiting scores to this person.
+            for kept in OcsJoinedUid.query.filter_by(user_id=user.id):
+                say(f'{kept.uid!r} went into it for the person before, and is no longer shown to this one')
+                kept.user_id = None
         db.session.delete(held)
         db.session.flush()
     if before is not None and link.made:
@@ -284,17 +294,24 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
         _empty_into(before, user, apply, say, copies)
     elif before is not None:
         say(f'RELINK: {before.uid!r} was theirs until now. It keeps everything it has, and belongs to nobody on OCS')
+        for kept in OcsJoinedUid.query.filter_by(user_id=before.id):
+            kept.user_id = user.id  # it was this person's, so it goes where they go
 
-    if link is None:
-        db.session.add(OcsLink(person, user, made=False))
-    else:
-        link.user_id, link.made, link.uid_taken, link.linked_at = user.id, False, False, training.utcnow()
+    db.session.expire(user, ['ocs_link'])
+    # Before it is linked: from then on a student's account gets no password any more.
+    if user._role in account_types.guest_roles():
+        say('it was a guest account, and becomes an ordinary one: guest accounts are switched off after a few hours')
+        user._role = account_types.ocs_role('other')
     if user._role in account_types.staff_roles():
         say('it is a staff account, so it keeps its password')
     else:
         if apply:
             user.set_password(random_password())
         say('it gets a new random password, and everybody who is signed in with the old one is signed out')
+    if link is None:
+        db.session.add(OcsLink(person, user, made=False))
+    else:
+        link.user_id, link.made, link.uid_taken, link.linked_at = user.id, False, False, training.utcnow()
     db.session.flush()
     db.session.expire_all()
     if emptied is None:
@@ -322,8 +339,13 @@ def join_accounts(path, apply=False, relink=False, out=print):
         references = _references(inspect(db.engine))
         twice = said_twice(rows)
         done = already = failed = 0
+        off = {}  # the accounts in the list that are switched off, with how many training sessions they have
         for line, ocs_id, ocs_uid, vr_uid in rows:
-            out(f'line {line}: ocs_uid {ocs_uid!r} (id {ocs_id}) -> {vr_uid!r}')
+            user = account(vr_uid)
+            is_off = user is not None and not user.active and not is_kept(vr_uid)  # one that was emptied stays off
+            if is_off:
+                off[vr_uid] = _count('SELECT COUNT(*) FROM training_sessions WHERE user_id = :id', id=user.id)
+            out(f"line {line}: ocs_uid {ocs_uid!r} (id {ocs_id}) -> {vr_uid!r}{'  [SWITCHED OFF]' if is_off else ''}")
             copies = []
             if apply:
                 db.session.rollback()  # see the database as it is now, whatever the row before did
@@ -352,6 +374,9 @@ def join_accounts(path, apply=False, relink=False, out=print):
                     break
         db.session.rollback()
         out(f"\n{len(rows)} row(s): {done} {'joined' if apply else 'would be joined'}, {already} so already, {failed} refused or failed")
+        if off:
+            out('Switched off here, so they are not joined: ' + ', '.join(f'{uid!r} ({sessions} session(s))' for uid, sessions in off.items()))
+            out('Decide for each whether staff should switch it on, and then run this again.')
         if not apply:
             out('DRY RUN: nothing changed. Add --apply to do it for real.')
     return 1 if failed else 0

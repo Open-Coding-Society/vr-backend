@@ -10,6 +10,11 @@ import os
 # Load environment variables from .env file
 load_dotenv()
 
+# A space or a line break around a key would make it useless, and the error about it would show the key
+for _name in ('GEMINI_API_KEY', 'GROQ_API_KEY', 'GITHUB_TOKEN'):
+    if _name in os.environ:
+        os.environ[_name] = os.environ[_name].strip()
+
 
 # Setup of key Flask object (app)
 app = Flask(__name__)
@@ -136,6 +141,7 @@ app.config['SQLALCHEMY_DATABASE_STRING'] = dbString
 app.config['SQLALCHEMY_DATABASE_URI'] = dbURI
 app.config['SQLALCHEMY_BACKUP_URI'] = backupURI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'hide_parameters': True}  # an error says what failed, not the values that were being saved
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
 

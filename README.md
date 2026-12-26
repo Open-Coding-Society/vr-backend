@@ -29,9 +29,9 @@ here belongs to that person. A request without the header or the token works as 
 | Answer | When |
 |---|---|
 | 401 | Not signed in to OCS |
-| 403 | OCS or our staff switched the account off (the message says why), or a change that didn't come from the OCS website |
+| 403 | OCS or our staff switched the account off (the message says why), or a request with the cookie that didn't come from the OCS website |
 | 409 with `changed_person` | The page was opened for somebody else (`X-VR-Person: <their user ID here>`) |
-| 503 | The OCS server can't be asked now. Never read this as signed out |
+| 503 | The OCS server can't be asked now, or our database is too busy. Never read this as signed out |
 
 `GET /api/id` then also has `ocs_uid`, `uid_taken` (somebody else here already had that user ID, so this account got `-ocs` after
 it) and `joined_uids` (user IDs of accounts that were joined into this one).
@@ -46,19 +46,24 @@ Guest, everybody else a User. Nobody becomes an Admin that way. The requests und
 |---|---|---|
 | `OCS_AUTH_URL` | `https://flask.opencodingsociety.com` | The OCS server. Must be https, except on your own computer |
 | `VR_SIGN_UP` | `open` | `closed` closes public sign-up and changing one's own user ID here, because people come in through OCS. Switch it on last, when the hub and the game both use OCS accounts. Staff can still make accounts |
-| `OCS_VR_TEACHERS` | nobody | OCS user IDs that are teachers here although OCS doesn't say so, with commas between |
+| `OCS_VR_TEACHERS` | nobody | Who is a teacher here although OCS doesn't say so: OCS id and user ID, such as `12:mr_m`, with commas between |
 
 **Old accounts.** Nobody is ever given an account that was already here because the user IDs are the same. They get a new one, and
 an Admin joins the old one to it on the server, from a list somebody has checked:
 
 ```
 docker-compose exec web python scripts/ocs_accounts.py list
-docker-compose exec web python scripts/ocs_accounts.py join instance/join.csv            # shows what it would do
-docker-compose exec web python scripts/ocs_accounts.py join instance/join.csv --apply
+docker-compose exec web python scripts/ocs_accounts.py join instance/backups/join.csv          # shows what it would do
+docker-compose exec web python scripts/ocs_accounts.py join instance/backups/join.csv --apply
 ```
 
-The list has the columns `ocs_id,ocs_uid,vr_uid`. The scores, class places and saves of both accounts end up in the old one, and
-its old password stops working. The script's docstring has the details.
+The list has the columns `ocs_id,ocs_uid,vr_uid`; `instance/backups/` is a folder git and the image leave out. The scores, class
+places and saves of both accounts end up in the old one. A student's old password stops working, and a teacher keeps theirs. The
+script's docstring has the details.
+
+**Going back** to the version before this: put that version back and leave the database as it is. It doesn't use the new tables and
+works with the new columns. Links and shared classes wait there until the newer version is back. Don't run that version's `db_init.py` on it: it makes the
+accounts new and leaves the links to the old ones.
 
 **On your computer** a stand-in plays the OCS server, with made up people:
 `python scripts/ocs_stand_in.py --with-backend`. Its docstring says who is in it, and how to make it slow or fail.
@@ -635,7 +640,8 @@ paths, so the rarely used rebuild is tested every time the common one is.
 `sections`, `users`, `topics`, `microblogs`, `posts`, `classrooms`, `feedback`, `study`,
 `personas`, `user_personas`, `leaderboard`, `elementary_leaderboard`, `skill_snapshots`,
 `training_sessions`, `pc_builds`, `route_searches`, `resource_items`, `vr_profiles`, `vr_classes`
-(with `vr_class_learners`), `vr_assignments` (with `vr_assignment_learners`), plus the `user_sections` and `classroom_students` association rows.
+(with `vr_class_learners`, `vr_class_teachers` and `vr_class_open_places`), `vr_assignments` (with
+`vr_assignment_learners`), `ocs_links`, `ocs_joined_uids`, plus the `user_sections` and `classroom_students` association rows.
 
 Import `users` before `vr_classes`, and `vr_classes` before `vr_assignments`, as `db_restore-sqlite2prod.py`
 does. A learner whose account doesn't exist yet when their class is imported is left out, and importing the class

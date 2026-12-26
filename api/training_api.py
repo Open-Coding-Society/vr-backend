@@ -8,8 +8,9 @@ The VR app (or any client) signs in with /api/authenticate, then:
 - GET  /api/learners/<uid>/progress   one learner's progress, for a dashboard
 
 The learner is always the signed-in account, never a field of the request, so nobody can post a
-score for somebody else. Manual requests are in api/training.http; scripts/verify/verify_training.py
-checks every rule here.
+score for somebody else. A Teacher reads the progress of learners in a class of theirs
+(model/vr_assignment.py teaches), and of nobody else. Manual requests are in api/training.http;
+scripts/verify/verify_training.py and verify_vr_class_sharing.py check every rule here.
 """
 from flask import Blueprint, g
 from flask_restful import Api, Resource
@@ -20,6 +21,7 @@ from model import account_types
 from model import training
 from model.training import TrainingSession
 from model.user import User
+from model.vr_assignment import teaches
 
 training_api = Blueprint('training_api', __name__, url_prefix='/api')
 api = Api(training_api)
@@ -160,7 +162,8 @@ class TrainingAPI:
     class _Progress(Resource):
         @token_required()
         def get(self, uid):
-            """A learner's progress. Learners see their own; Teachers and Admins see anyone's."""
+            """A learner's progress. Everybody sees their own, a Teacher that of the learners in their classes, and an
+            Admin anyone's."""
             user = g.current_user
             if uid == user.uid:
                 learner = user
@@ -168,8 +171,9 @@ class TrainingAPI:
                 return {'message': 'You can only see your own progress'}, 403
             else:
                 learner = User.query.filter_by(_uid=uid).first()
-                if learner is None:
-                    return {'message': f'No learner with the id {uid}'}, 404
+                # The same answer for both, so that a teacher can't find out which accounts there are.
+                if learner is None or not (user.is_admin() or teaches(user, learner)):
+                    return {'message': f'No learner with the id {uid}' if user.is_admin() else 'No learner with that id in your classes'}, 404
             return training.progress(learner), 200
 
     api.add_resource(_Start, '/sessions/start')

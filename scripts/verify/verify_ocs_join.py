@@ -9,7 +9,7 @@ blocked, and checksums the real dev DB before and after to prove it was never to
 Usage:  python scripts/verify/verify_ocs_join.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
-import hashlib, io, json, logging, os, re, socket, stat, sys, tempfile, warnings
+import hashlib, secrets, io, json, logging, os, re, socket, stat, sys, tempfile, warnings
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 
@@ -48,6 +48,9 @@ def save(uid, day, results, **parts):
     return {"schema_version": 2, "learner_uid": uid, "updated_at": f"2026-12-{day:02d}T10:00:00.000Z", "free_play": results, "settings": {"input": uid}, **parts}
 
 
+BOSS_PASSWORD = "Aa1!" + secrets.token_urlsafe(16)  # new every run, for a throwaway database
+
+
 def main():
     real_before = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     socket.socket.connect = no_network
@@ -83,9 +86,9 @@ def main():
             db.session.remove()
             db.engines[None] = engine
             db.create_all()
-            db.session.execute(text("DROP TABLE IF EXISTS vr_class_teachers"))
-            if teachers:  # as the branch with more than one teacher makes it
-                db.session.execute(text("CREATE TABLE vr_class_teachers (class_id INTEGER NOT NULL REFERENCES vr_classes(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (class_id, user_id))"))
+            if not teachers:  # a database from before classes could have more than one
+                db.session.execute(text("DROP TABLE vr_class_teachers"))
+                db.session.execute(text("DROP TRIGGER IF EXISTS vr_class_teachers_gone"))
             db.session.commit()
 
     def rows(sql, **values):
@@ -163,7 +166,7 @@ def main():
     with app.app_context():
         ids = {user.uid: user.id for user in User.query}
         for class_id, uid in ((5, "ana"), (5, "Ana-ocs"), (4, "Ana-ocs"), (3, "ana"), (2, "Ana-ocs"), (1, "ben")):
-            db.session.execute(text("INSERT INTO vr_class_teachers VALUES (:c, :u)"), {"c": class_id, "u": ids[uid]})
+            db.session.execute(text("INSERT INTO vr_class_teachers (class_id, user_id, added_at) VALUES (:c, :u, '2026-01-01 00:00:00')"), {"c": class_id, "u": ids[uid]})
         db.session.commit()
     old_save, new_save = save("ana", 3, {"a": result(90, 1), "b": result(40, 2)}), save("Ana-ocs", 9, {"b": result(70, 8), "c": result(50, 8)})
     give_save("ana", old_save, 20)
@@ -236,6 +239,12 @@ def main():
             code, said = join(*lines, apply=apply)
             check(f"{label} is refused{' with --apply' if apply else ''} (exit 1), and nothing changes",
                   code == 1 and why in said and said.count("REFUSED") == len(lines) and unchanged(before), said)
+    code, said = join("1,new1,off", "2,new2,Ana", "3,third,gone")
+    check("a dry run marks an account that is switched off, and names it at the end for staff to decide", code == 1 and "-> 'off'  [SWITCHED OFF]" in said
+          and "Switched off here, so they are not joined: 'off' (0 session(s))\n" in said and said.count("SWITCHED OFF") == 1, said)
+    check("   and the rest of the list is still looked at", "1 would be joined" in said and unchanged(before), said)
+    code, said = join("2,new2,Ana")
+    check("   and without one it says nothing about it", "witched off here" not in said, said)
     for label, raw in (("another header", b"ocs_uid,ocs_id,vr_uid\nnew1,1,Ana\n"), ("no header", b"1,new1,Ana\n"), ("nothing in it", b""), ("only a header", b"ocs_id,ocs_uid,vr_uid\n"), ("too few values", b"ocs_id,ocs_uid,vr_uid\n1,new1,Ana\n2,new2\n"),
                        ("too many values", b"ocs_id,ocs_uid,vr_uid\n1,new1,Ana,x\n"), ("an id that isn't a number", b"ocs_id,ocs_uid,vr_uid\none,new1,Ana\n"), ("an id of 0", b"ocs_id,ocs_uid,vr_uid\n0,new1,Ana\n"),
                        ("an id that is too big", b"ocs_id,ocs_uid,vr_uid\n2147483648,new1,Ana\n"), ("an empty user ID", b"ocs_id,ocs_uid,vr_uid\n1, ,Ana\n"), ("no account", b"ocs_id,ocs_uid,vr_uid\n1,new1,\n"),
@@ -258,6 +267,39 @@ def main():
     code, said = join("90,new9,new1", apply=True)
     check("an emptied account can't be joined to anybody", code == 1 and "joined into another" in said, said)
 
+    # ---- An old guest account becomes an ordinary one, because guest accounts are switched off after a few hours
+    new_database("guest.db", teachers=False)
+    add("boss", "Admin"), add("gast", "Guest"), add("other_guest", "Guest")
+    with app.app_context():
+        db.session.execute(text("UPDATE users SET last_verified = '2026-01-01 00:00:00' WHERE _role = 'Guest'"))
+        db.session.commit()
+    code, dry = join("9,gast,gast")
+    check("a dry run says that a guest account becomes an ordinary one, and leaves it", code == 0 and "guest account" in dry and rows("SELECT _role FROM users WHERE _uid = 'gast'") == [("Guest",)], dry)
+    code, said = join("9,gast,gast", apply=True)
+    check("   and --apply does it", code == 0 and same_but_for_the_ending(dry, said) and rows("SELECT _role, active FROM users WHERE _uid = 'gast'") == [("User", 1)], said)
+    with app.app_context():
+        User.query.filter_by(_uid="boss").first().update({"password": BOSS_PASSWORD})
+        User.query.filter_by(_uid="boss").first().activate()
+    boss = app.test_client()
+    assert boss.post("/api/authenticate", json={"uid": "boss", "password": BOSS_PASSWORD}).status_code == 200, "could not sign in as boss"
+    seen, off = boss.get("/api/admin/accounts").status_code, boss.post("/api/guest/disable", json={}).status_code
+    check("so neither the list of accounts nor switching off the guests locks that person out", (seen, off) == (200, 200)
+          and rows("SELECT _uid, active FROM users WHERE _uid IN ('gast', 'other_guest') ORDER BY 1") == [("gast", 1), ("other_guest", 0)], (seen, off))
+
+    # ---- Whoever was joined signs in with OCS from then on
+    new_database("password.db", teachers=False)
+    add("boss", "Admin"), add("joe"), add("teach", "Teacher")
+    join("5,joe,joe", "6,teach,teach", apply=True)
+    with app.app_context():
+        for uid, gets_one in (("joe", False), ("teach", True)):
+            try:
+                User.query.filter_by(_uid=uid).first().update({"password": "Aa1!" + secrets.token_urlsafe(9)})
+                got = True
+            except Exception as error:
+                got = getattr(error, "code", None) != 400
+            db.session.rollback()
+            check(f"a joined {'teacher keeps' if gets_one else 'student never gets'} a password of this server", got is gets_one)
+
     # ---- --relink
     new_database("relink.db", teachers=False)
     add("boss", "Admin"), add("dan"), add("eve")
@@ -273,11 +315,21 @@ def main():
     check("and --apply does the same, and says who it was taken from", code == 0 and same_but_for_the_ending(dry, real) and "RELINK: it is taken from ocs_uid 'dan' (id 5)" in real, real)
     check("he has his old account, with what he did since", visit(5, "daniel") == "dan" and rows("SELECT COUNT(*) FROM training_sessions s JOIN users u ON u.id = s.user_id WHERE u._uid = 'dan'") == [(1,)])
     check("and the old name counts as somebody new", visit(5, "dan") == "dan-ocs")
+    kept = "SELECT u._uid FROM ocs_joined_uids j LEFT JOIN users u ON u.id = j.user_id WHERE j.uid = 'daniel'"
+    check("and his account remembers the one that went into it", rows(kept) == [("dan",)], rows(kept))
     code, dry = join("5,daniel,eve", "6,eve,dan", relink=True)
     code2, real = join("5,daniel,eve", "6,eve,dan", relink=True, apply=True)
     check("two people who were mixed up can be put right in one file", code == code2 == 0 and same_but_for_the_ending(dry, real) and (visit(5, "daniel"), visit(6, "eve")) == ("eve", "dan"), real)
     check("neither old account is emptied or switched off by that", rows("SELECT COUNT(*) FROM users WHERE _uid IN ('dan', 'eve') AND active = 1") == [(2,)] and "keeps everything" in real
           and rows("SELECT u._uid, COUNT(*) FROM training_sessions s JOIN users u ON u.id = s.user_id GROUP BY u._uid ORDER BY 1") == [("dan", 1), ("eve", 1)])
+    check("the user ID that went into his account goes with him, and not with the account", rows(kept) == [("eve",)], rows(kept))
+    add("mia"), visit(81, "ben")
+    join("81,ben,mia", apply=True)
+    code, real = join("82,mia,mia", relink=True, apply=True)
+    ben = "SELECT u._uid FROM ocs_joined_uids j LEFT JOIN users u ON u.id = j.user_id WHERE j.uid = 'ben'"
+    check("when somebody was joined to the wrong account, its owner isn't told about their user ID afterwards", code == 0 and visit(82, "mia") == "mia"
+          and rows(ben) == [(None,)] and "no longer shown to this one" in real, (rows(ben), real))
+    check("   and it is still kept", visit(83, "ben") == "ben-ocs")
     check("it warns when neither the id nor the user ID is the same", "neither the id nor the user ID" in real, real)
 
     # ---- Saved games that are hard to join
@@ -303,6 +355,19 @@ def main():
               and ("can't be read, so nothing came from it" in said) == ("way around" in label or "can't be read" in label), said)
         if old is not None and new is not None:
             check("  and a copy of both is there, and the time is new", len(set(os.listdir(ocs_accounts.BACKUP_DIR)) - copies) == 2 and when > datetime(2026, 12, 9, 10), when)
+
+    # ---- A reset on one of the two never takes away what was played on the other
+    story = lambda mission, day: {"pc": {"current": mission, "completed": [mission], "results": {mission: result(70, day)}}}
+    for label, old_reset, new_reset in (("the new account", None, 9), ("the old account", 9, None), ("both", 5, 9)):
+        new_database(f"reset-{label[4:7].strip()}.db", teachers=False)
+        add("boss", "Admin"), add("fay"), visit(8, "fay")
+        at = lambda day: {} if day is None else {"reset_at": {mode: f"2026-12-{day:02d}T09:00:00.000Z" for mode in ("free_play", "story")}}
+        give_save("fay", save("fay", 7, {"a": result(95, 6)}, story=story("s1", 6), activity={"seen": ["finale_a"]}, **at(old_reset)), 7)
+        give_save("fay-ocs", save("fay-ocs", 9, {"b": result(60, 8)}, story=story("s2", 8), **at(new_reset)), 9)
+        join("8,fay,fay", apply=True)
+        data, _ = saved("fay")
+        check(f"a reset on {label} takes away nothing of the other", set(data["free_play"]) == {"a", "b"} and set(data["story"]["pc"]["results"]) == {"s1", "s2"}
+              and set(data["story"]["pc"]["completed"]) == {"s1", "s2"} and data["activity"]["seen"] == ["finale_a"], data)
 
     # ---- When something breaks halfway
     new_database("broken.db", teachers=False)

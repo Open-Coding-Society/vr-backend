@@ -204,7 +204,6 @@ def main():
         user.name = "Tess New"
         db.session.commit()
         user.update({"name": "Tess Newer", "school": "Somewhere"})
-        user.set_password(PASSWORD)
         db.session.commit()
         link_for(person(1, "tess", "Guest"))
         db.session.commit()
@@ -253,7 +252,8 @@ def main():
     asked = []
     with app.app_context():
         user = link_for(person(70, "sam")).user
-        user.set_password(PASSWORD)
+        # Past the rule that it never gets a password, only to have somebody signed in the old way here.
+        db.session.execute(text("UPDATE users SET _password = (SELECT _password FROM users WHERE _uid = 'sam') WHERE id = :i"), {"i": user.id})
         db.session.commit()
     sam_ocs = client_for("sam-ocs")
     names = [name for name in vars(analytics.GitHubUser) if name == "get" or name.startswith("get_")] + ["get_issue_comment_stats"]
@@ -335,6 +335,8 @@ def main():
     with sqlite3.connect(path) as old:
         old.execute("DROP TABLE ocs_links")
         old.execute("DROP TABLE ocs_joined_uids")
+        old.execute("DROP TRIGGER ocs_links_gone")
+        old.execute("DROP TRIGGER ocs_joined_uids_gone")
         users_before = old.execute("SELECT * FROM users ORDER BY id").fetchall()
         tables_before = {name for (name,) in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
@@ -354,6 +356,39 @@ def main():
               and {name for (name,) in back.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables_before)
     app, db = open_database(path, create=False)
     check("people can come in after it", visit(1, "one")[:2] == ("one-ocs", True))
+
+    # ---- Going back to the version before this, and forward again. That version knows nothing of the new tables, so deleting
+    # an account there leaves them alone, and SQLite gives the number of the last account to the next one.
+    visit(2, "leaver", "Teacher"), visit(3, "stays")
+    leaver = rows("SELECT id FROM users WHERE _uid = 'leaver'")[0][0]
+    stays = rows("SELECT id FROM users WHERE _uid = 'stays'")[0][0]
+    with sqlite3.connect(path) as old:
+        old.execute("INSERT INTO vr_classes (id, uuid, name, owner_id, created_at) VALUES (1, 'u-1', 'Period 1', ?, '2026-12-26 00:00:00')", (stays,))
+        old.execute("INSERT INTO vr_class_teachers (class_id, user_id, added_by, added_at) VALUES (1, ?, ?, '2026-12-26 00:00:00')", (leaver, stays))
+        old.execute("INSERT INTO vr_class_open_places (class_id, ocs_uid, uid_key, key_hash, name, added_by, added_at) VALUES (1, 'x', 'x', 'h', 'X', ?, '2026-12-26 00:00:00')", (leaver,))
+        old.execute("INSERT INTO ocs_joined_uids (uid, key_hash, user_id, joined_at) VALUES ('leaver-ocs', ?, ?, '2026-12-26 00:00:00')", (OcsJoinedUid.hash_of("leaver-ocs"), leaver))
+        last = old.execute("SELECT MAX(id) FROM users").fetchone()[0]
+        for number in {leaver, stays, last}:
+            old.execute("DELETE FROM users WHERE id = ?", (number,))
+        columns = [column[1] for column in old.execute("PRAGMA table_info(users)") if column[1] not in ("id", "_uid", "_name")]
+        old.execute(f"INSERT INTO users (id, _uid, _name, {', '.join(columns)}) SELECT ?, 'vera', 'Vera', {', '.join(columns)} FROM users WHERE _uid = 'one'", (stays,))
+    app, db = open_database(path, create=False)
+    back = visit(3, "stays")
+    check("somebody whose account was deleted there is somebody new, and never whoever got its number", back[0] == "stays" and rows("SELECT _name FROM users WHERE id = :i", i=back[2]) == [("stays on OCS",)]
+          and back[2] != stays, back)
+    check("   also a teacher", visit(2, "leaver", "Teacher")[0] == "leaver")
+    check("nothing in the new tables points at an account that is gone", rows("SELECT user_id FROM vr_class_teachers") == [] and rows("SELECT added_by FROM vr_class_open_places") == [(None,)]
+          and rows("SELECT user_id FROM ocs_joined_uids") == [(None,)] and rows("SELECT COUNT(*) FROM ocs_links WHERE user_id NOT IN (SELECT id FROM users)") == [(0,)])
+    with app.app_context():
+        db.session.execute(text("DROP TRIGGER IF EXISTS ocs_links_gone"))
+        db.session.execute(text("DELETE FROM users WHERE id = :i"), {"i": back[2]})
+        db.session.commit()
+    check("and a link to nobody, however it came about, is made new", visit(3, "stays")[0] == "stays")
+
+    # ---- What the log says on the real server
+    process = subprocess.run([sys.executable, "-W", "ignore", "-c", "import main, logging; print(main.app.logger.isEnabledFor(logging.INFO))"], cwd=REPO, capture_output=True, text=True,
+                             env={**os.environ, "IS_PRODUCTION": "true", "SECRET_KEY": "x" * 40, "DEFAULT_PASSWORD": PASSWORD})
+    check("who added or made what is written to the log there too", process.stdout.strip().endswith("True"), process.stdout[-100:] + process.stderr[-200:])
 
     real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     check("the real dev database was not touched", real_before == real_after)

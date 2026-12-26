@@ -21,6 +21,7 @@ Accept: application/json
 Authorization: OCS {{ocsToken}}
 
 ### The same, the way the website does (expect 200, and 409 when expectedUid isn't the uid of the answer above)
+# @prompt ocsToken The OCS token
 # @prompt expectedUid Who the page was opened for
 GET {{baseUrl}}/api/id
 Accept: application/json
@@ -29,6 +30,7 @@ X-VR-Person: {{expectedUid}}
 Cookie: jwt_python_flask={{ocsToken}}
 
 ### A change with the cookie has to come from the OCS website (expect 403 without Origin)
+# @prompt ocsToken The OCS token
 POST {{baseUrl}}/api/sessions/start
 Content-Type: application/json
 X-OCS-Account: 1

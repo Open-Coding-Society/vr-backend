@@ -20,7 +20,8 @@ since, in another tab, the answer is 409 before anything is read or done, so a c
 
 Settings (.env):
   OCS_AUTH_URL       the OCS server, https://flask.opencodingsociety.com by default. Must be https, except on this computer
-  OCS_VR_TEACHERS    OCS user IDs that are teachers here although OCS doesn't say so, with commas between. Empty by default
+  OCS_VR_TEACHERS    who is a teacher here although OCS doesn't say so: OCS id and user ID, such as 12:mr_m, with commas
+                     between. The user ID alone works too, but somebody else could register it. Empty by default
 """
 import hashlib
 import json
@@ -41,6 +42,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from __init__ import db
 from model import account_types, permissions
 from model.ocs_link import OCS_ID_MAX, TEXT_MAX, OcsPerson, joined_uids, link_for, uid_key
+from model.vr_class_people import claim_open_places
 
 DEFAULT_ADDRESS = "https://flask.opencodingsociety.com"
 OCS_COOKIE = "jwt_python_flask"  # what OCS calls its login cookie. This server's own has another name
@@ -56,6 +58,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _TOKEN_MAX = 4096
 
 CANT_CHECK = "OCS sign-in can't be checked right now. Try again in a minute."
+CANT_SAVE = "OCS VR is too busy right now. Try again in a minute."
 NOT_SIGNED_IN = "You aren't signed in to OCS."
 
 
@@ -171,7 +174,7 @@ def _read_json(kind, body):
         return {}
     try:
         answer = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return answer if isinstance(answer, dict) else {}
 
@@ -202,11 +205,25 @@ def opted_in():
     return "X-OCS-Account" in request.headers or _header_token() is not None
 
 
+def read_teachers(setting):
+    """OCS_VR_TEACHERS as a set: (OCS id, user ID) for 12:mr_m, and only the user ID for mr_m."""
+    teachers = set()
+    for entry in filter(None, (entry.strip() for entry in setting.split(","))):
+        number, colon, uid = entry.partition(":")
+        teachers.add((int(number), uid_key(uid)) if colon and number.strip().isdecimal() else uid_key(entry))
+    return frozenset(teachers)
+
+
+def _is_listed(answer):
+    key = uid_key(answer["uid"])
+    return not {key, (answer["id"], key)}.isdisjoint(current_app.config["OCS_VR_TEACHERS"])
+
+
 def _role(answer):
     """What this person may do here. Never Admin, whatever OCS says."""
     if answer["limited"] is True:
         return account_types.ocs_role("limited")
-    if answer["is_teacher"] is True or answer["is_admin"] is True or uid_key(answer["uid"]) in current_app.config["OCS_VR_TEACHERS"]:
+    if answer["is_teacher"] is True or answer["is_admin"] is True or _is_listed(answer):
         return account_types.ocs_role("teacher")
     return account_types.ocs_role("other")
 
@@ -222,13 +239,13 @@ def identify():
         answer = current_app.extensions["ocs_server"].person(token)
         uid = _plain(answer["uid"], TEXT_MAX)
         person = OcsPerson(answer["id"], uid, _plain(answer["name"], TEXT_MAX) or uid, _role(answer))
-        link = link_for(person)
+        link = link_for(person, claim_open_places)
     except Refused as refused:
         return None, refused.answer
     except SQLAlchemyError as error:
         db.session.rollback()
         current_app.logger.error("OCS sign-in: the account can't be read or made (%s)", type(error).__name__)
-        return None, Refused(503, CANT_CHECK).answer
+        return None, Refused(503, CANT_SAVE).answer
     link.user.ocs_role = person.role  # for this request only: _forget takes it away
     return link.user, None
 
@@ -249,6 +266,11 @@ def _is_for_somebody_else():
     return expected != request.identified_caller[0].uid
 
 
+def for_teachers_only():
+    """The 403 answer for somebody who isn't a teacher on OCS."""
+    return Refused(403, "Only a teacher can do this.").answer
+
+
 def _origin_is_ours(origin):
     if origin == WEBSITE:
         return True
@@ -263,9 +285,11 @@ def _check_request():
     g._login_user = current_app.login_manager.anonymous_user()
     if request.method == "OPTIONS" or request.url_rule is None:
         return None
-    # The browser adds the cookie to a request from any page, so a change has to come from our own website.
-    if request.method not in SAFE and _header_token() is None and not _origin_is_ours(request.headers.get("Origin")):
-        return Refused(403, "This change has to come from the OCS website.").answer
+    # The browser adds the cookie to a request from any page, so it has to come from our own website. A browser may leave the
+    # Origin out when it only reads from the same server, but never for a change.
+    origin = request.headers.get("Origin")
+    if _header_token() is None and (request.method not in SAFE or origin is not None) and not _origin_is_ours(origin):
+        return Refused(403, "This has to come from the OCS website.").answer
     if "X-VR-Person" in request.headers:
         request.identified_caller = identify()  # where api/authorize.py's identify looks first
         if request.identified_caller[0] is None:
@@ -276,7 +300,7 @@ def _check_request():
     if permissions.who_may_call(method, request.url_rule.rule) == "session":
         return Refused(403, "This page is for the OCS VR site's own sign-in.").answer
     if permissions.not_with_ocs(method, request.url_rule.rule):
-        return Refused(403, "Accounts are managed on the OCS VR site, signed in there. An OCS sign-in can't do that.").answer
+        return Refused(403, "This can't be done with an OCS sign-in, only with an account of the OCS VR site.").answer
     return None
 
 
@@ -303,7 +327,7 @@ def _forget(_error=None):
 
 def init_app(app):
     """Must come before api/access.py's init_app: its check has to find nobody else signed in."""
-    app.config["OCS_VR_TEACHERS"] = frozenset(uid_key(uid) for uid in os.environ.get("OCS_VR_TEACHERS", "").split(",") if uid.strip())
+    app.config["OCS_VR_TEACHERS"] = read_teachers(os.environ.get("OCS_VR_TEACHERS", ""))
     app.extensions["ocs_server"] = OcsServer(os.environ.get("OCS_AUTH_URL") or DEFAULT_ADDRESS)
     app.before_request(_check_request)
     app.after_request(_add_to_id)

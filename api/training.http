@@ -133,7 +133,8 @@ Accept: application/json
 GET {{baseUrl}}/api/learners/{{me.response.body.$.uid}}/progress
 Accept: application/json
 
-### 11. Somebody else's progress (expect 200 as a Teacher or Admin, 403 as anyone else)
+### 11. Somebody else's progress (expect 200 as an Admin or as a Teacher with this learner in a class of theirs,
+# 404 as another Teacher, 403 as anyone else)
 # @prompt learner Enter another learner's user ID
 GET {{baseUrl}}/api/learners/{{learner}}/progress
 Accept: application/json

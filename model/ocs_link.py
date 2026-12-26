@@ -16,12 +16,13 @@ same user ID doesn't show that it is the same person. The new account gets that 
 """
 import hashlib
 import secrets
+import time
 import unicodedata
 from collections import namedtuple
 from datetime import timedelta
 
 from flask import current_app, has_app_context
-from sqlalchemy import event
+from sqlalchemy import DDL, event
 from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.exceptions import BadRequest
 
@@ -33,10 +34,16 @@ TEXT_MAX = 255        # users._uid and users._name
 UID_MAX = 200         # leaves room for the ending a taken user ID gets
 OCS_ID_MAX = 2 ** 31 - 1
 TRIES = 6             # when somebody else's change came in between
+BUSY_SECONDS = 4      # after this long it isn't tried again: a locked database keeps every try waiting, and a thread with it
 SEEN_EVERY = timedelta(minutes=5)  # how exact seen_at is, so that a busy person isn't a write for every request
 
 # Who the OCS server says somebody is. role is the one they have here: Teacher, User or Guest, and never Admin.
 OcsPerson = namedtuple('OcsPerson', 'id uid name role')
+
+
+class OcsPasswordError(BadRequest):
+    """Somebody tries to give the account of an OCS person a password. A 400 with this text."""
+    description = 'This person signs in with their OCS account, so their account here has no password to change.'
 
 
 class ReservedUidError(BadRequest):
@@ -57,6 +64,12 @@ def person_key(ocs_id, ocs_uid):
 def random_password():
     """A password that follows the rule and that nobody knows."""
     return 'Aa1!' + secrets.token_urlsafe(32)
+
+
+def first_token_version():
+    """Where the logins of a made account start. A login names only a user ID, or a number, and this version of it. So one
+    from an earlier account that had the same must not fit by chance."""
+    return 1000 + secrets.randbelow(2 ** 30)
 
 
 class OcsLink(db.Model):
@@ -89,7 +102,7 @@ class OcsLink(db.Model):
         self.person_key = person_key(person.id, person.uid)
         self.ocs_id = person.id
         self.ocs_uid = person.uid
-        self.uid_key = uid_key(person.uid)
+        self.uid_key = uid_key(person.uid)[:TEXT_MAX]  # some letters are two without capitals
         self.name = person.name
         self.role = person.role
 
@@ -99,12 +112,18 @@ class OcsLink(db.Model):
         return OcsLink.query.filter_by(person_key=person_key(person.id, person.uid)).first()
 
     @staticmethod
-    def last_seen(ocs_uid):
-        """The link of whoever used this OCS user ID last, or None."""
+    def all_with(ocs_uid):
+        """The links of everybody who has used this OCS user ID. Mostly one, or none."""
         key = uid_key(ocs_uid)
         # Compared again here: some databases find text that only looks alike.
-        found = [link for link in OcsLink.query.filter_by(uid_key=key) if link.uid_key == key]
-        return max(found, key=lambda link: (link.seen_at, link.id), default=None)
+        return [link for link in OcsLink.query.filter_by(uid_key=key) if link.uid_key == key]
+
+    @staticmethod
+    def last_seen(ocs_uid, role=None):
+        """The link of whoever used this OCS user ID last, or None. When several people have, somebody with this role goes
+        first, and a guest goes last: anybody can be one, with any user ID."""
+        guests = account_types.guest_roles()
+        return max(OcsLink.all_with(ocs_uid), key=lambda link: (link.role == role, link.role not in guests, link.seen_at, link.id), default=None)
 
 
 class OcsJoinedUid(db.Model):
@@ -130,6 +149,19 @@ class OcsJoinedUid(db.Model):
         return hashlib.sha256(uid_key(uid).encode()).hexdigest()
 
 
+def when_an_account_goes(table, name, change):
+    """Makes SQLite itself do this change to the table when an account is deleted. The models do it too, but the version before
+    this one doesn't know the table, and SQLite gives the number of a deleted account to the next one. So without this, going back
+    to that version for a while could leave somebody's link with a stranger's account. MySQL refuses such a delete."""
+    trigger = f'CREATE TRIGGER IF NOT EXISTS {name} AFTER DELETE ON users BEGIN {change}; END'
+    event.listen(table, 'after_create', DDL(trigger).execute_if(dialect='sqlite'))
+    event.listen(table, 'before_drop', DDL(f'DROP TRIGGER IF EXISTS {name}').execute_if(dialect='sqlite'))
+
+
+when_an_account_goes(OcsLink.__table__, 'ocs_links_gone', 'DELETE FROM ocs_links WHERE user_id = OLD.id')
+when_an_account_goes(OcsJoinedUid.__table__, 'ocs_joined_uids_gone', 'UPDATE ocs_joined_uids SET user_id = NULL WHERE user_id = OLD.id')
+
+
 def is_kept(uid):
     """True when this user ID was joined into an account, so no new account may have it."""
     with db.session.no_autoflush:
@@ -139,6 +171,16 @@ def is_kept(uid):
 def joined_uids(user):
     """The user IDs whose accounts were joined into this one, oldest first."""
     return [row.uid for row in OcsJoinedUid.query.filter_by(user_id=user.id).order_by(OcsJoinedUid.id)]
+
+
+@event.listens_for(User._password, 'set')
+def _refuse_password(user, _password, _old, _initiator):
+    """The account of somebody from OCS is only theirs through OCS, whichever route wants to give it a password. A teacher whose
+    old account was joined keeps theirs, for the pages that only this server has."""
+    if has_app_context():
+        with db.session.no_autoflush:
+            if user.ocs_link is not None and (user.ocs_link.made or user._role not in account_types.staff_roles()):
+                raise OcsPasswordError()
 
 
 @event.listens_for(User._uid, 'set')
@@ -192,36 +234,51 @@ def _make_account(person):
     user = User(name=person.name, uid=uid, password=random_password(), role=account_types.ocs_role('other'))
     user.active = True
     user.last_verified = training.utcnow()
+    user.token_version = first_token_version()
     link = OcsLink(person, user, uid_taken=uid_taken)
     db.session.add_all([user, link])
     db.session.flush()
+    for other in OcsLink.query.filter(OcsLink.ocs_id == person.id, OcsLink.id != link.id):
+        if other.user is not None and not other.user.active:
+            current_app.logger.warning('AUDIT ocs id %d is here again as ocs_uid=%r, and its account uid=%r is switched off', person.id, person.uid, other.user.uid)
     return link
 
 
-def link_for(person, on_first_visit=None):
+def link_for(person, on_visit=None):
     """This person's link, with an account made for them when they are here for the first time.
 
-    on_first_visit(link) is called before a new account is saved, and what it changes is saved with it. Two first
-    visits at the same moment make one account: the database refuses the second, which then finds the first.
+    on_visit(link) is called on the first visit, and later whenever the link is written: when their role or name changed on
+    OCS, and every few minutes. What it changes is saved with the link. Two first visits at the same moment make one
+    account: the database refuses the second, which then finds the first.
     """
+    began = time.monotonic()
     for attempt in range(1, TRIES + 1):
         try:
             link = OcsLink.of(person)
+            if link is not None and link.user is None:  # the account is gone, and the link was left behind
+                db.session.delete(link)
+                db.session.flush()
+                link = None
             if link is None:
                 link = _make_account(person)
-                if on_first_visit is not None:
-                    on_first_visit(link)
+                if on_visit is not None:
+                    on_visit(link)
                 db.session.commit()
                 current_app.logger.info('AUDIT account uid=%r made for ocs_uid=%r (ocs id %d)', link.user.uid, person.uid, person.id)
             elif ((link.role, link.name, link.ocs_uid) != (person.role, person.name, person.uid)
                   or training.utcnow() - link.seen_at > SEEN_EVERY):
                 link.know(person)
                 link.seen_at = training.utcnow()
+                if on_visit is not None:
+                    on_visit(link)
                 db.session.commit()
             return link
-        except (IntegrityError, OperationalError, ReservedUidError):
+        except (IntegrityError, OperationalError, ReservedUidError) as error:
             db.session.rollback()
-            if attempt == TRIES:
+            link = OcsLink.of(person) if isinstance(error, OperationalError) else None
+            if link is not None and link.user is not None and link.role == person.role:
+                return link  # nothing but the time of this visit isn't saved, which can wait until the database has time
+            if attempt == TRIES or time.monotonic() - began > BUSY_SECONDS:
                 raise
 
 
@@ -304,6 +361,8 @@ def import_links(rows):
             raise ValueError(f'the account {user.uid!r} already belongs to ocs_uid {user.ocs_link.ocs_uid!r}')
         with db.session.no_autoflush:
             link = OcsLink(person, user, made=row.get('made') is True, uid_taken=row.get('uid_taken') is True)
+            if link.made:
+                user.token_version = first_token_version()
             link.linked_at = training.read_time(row.get('linked_at')) or link.linked_at
             link.seen_at = training.read_time(row.get('seen_at')) or link.seen_at
         return link

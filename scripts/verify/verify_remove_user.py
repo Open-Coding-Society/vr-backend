@@ -90,6 +90,13 @@ def main():
     check("and changes nothing", n("SELECT COUNT(*) FROM users") == users and n("SELECT COUNT(*) FROM microblogs") == posts and n("SELECT COUNT(*) FROM user_sections") == 2)
     code, out = run(["nobody-here"], apply=True)
     check("a uid nobody has is reported and fails (exit 1), changing nothing", code == 1 and "no user" in out.lower() and n("SELECT COUNT(*) FROM users") == users, f"{code} {out}")
+    with app.app_context():
+        from model.ocs_link import OcsLink, OcsPerson
+        db.session.add_all([OcsLink(OcsPerson(1, "ocs_teach", "T", "Teacher"), User.query.filter_by(_uid="bystander").first()),
+                            OcsLink(OcsPerson(2, "ocs_gone", "G", "User"), User.query.filter_by(_uid="alsogone").first())])
+        db.session.commit()
+    code, out = run(["bystander"], apply=True)
+    check("a teacher from OCS is refused too, though the account here says User", code == 1 and "staff (Teacher on OCS)" in out and n("SELECT COUNT(*) FROM users") == users, f"{code} {out}")
     for staff in ("teach", "boss"):
         code, out = run([staff], apply=True)
         check(f"a {'Teacher' if staff == 'teach' else 'Admin'} is refused even with --apply", code == 1 and "staff" in out.lower() and n("SELECT COUNT(*) FROM users WHERE _uid=:u", u=staff) == 1, f"{code} {out}")

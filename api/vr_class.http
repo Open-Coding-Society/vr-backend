@@ -15,14 +15,15 @@ Accept: application/json
   "password": "{{password}}"
 }
 
-### 2. Make a class (expect 201; keep its id for the next requests)
+### 2. Make a class, here from an OCS group (expect 201; keep its id for the next requests)
 # @name made
 POST {{baseUrl}}/api/vr/classes
 Content-Type: application/json
 Accept: application/json
 
 {
-  "name": "Test class"
+  "name": "Test class",
+  "group": { "id": 1, "name": "Test group" }
 }
 
 ### 3. The classes you manage (expect 200)
@@ -38,6 +39,49 @@ Accept: application/json
 {
   "uids": ["{{learner}}", "no-such-account"]
 }
+
+### 4b. Add people by their OCS user ID (expect 200; one who hasn't been here yet is in "open" and gets a place in the class)
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/learners
+Content-Type: application/json
+Accept: application/json
+
+{
+  "ocs_people": [{ "uid": "no-such-ocs-user", "name": "Test Person" }]
+}
+
+### 4c. The class with its people (expect 200; "open_places" has the id for the next request)
+# @name opened
+GET {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}
+Accept: application/json
+
+### 4d. Take that place out again (expect 200)
+DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/open_places/{{opened.response.body.$.class.open_places[0].id}}
+Accept: application/json
+
+### 4e. Confirm a learner who took an open place (expect 200 with "new": false)
+# @prompt learner The learner's user ID here
+PUT {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/learners/{{learner}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "new": false
+}
+
+### 4f. Add a second teacher by their OCS user ID (expect 200, or 404 when they haven't opened the hub yet)
+# @prompt teacher The other teacher's OCS user ID
+POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/teachers
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{teacher}}"
+}
+
+### 4g. Take them out again (expect 200)
+# @prompt teacher The other teacher's OCS user ID
+DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/teachers/{{teacher}}
+Accept: application/json
 
 ### 5. Assign a mission to the whole class (expect 201)
 # @name assigned

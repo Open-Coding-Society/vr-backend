@@ -17,7 +17,8 @@ in none of them is one nobody may make:
 
   open_in_development  requests that are open while IS_PRODUCTION is not true, and in production are held to the
                        signed_in or roles list they are also in
-  not_with_ocs         requests that change accounts or roles, or list their private details. Nobody may make them with an OCS sign-in (api/ocs_identity.py),
+  not_with_ocs         requests that change accounts or roles, list their private details, or only know this
+                       server's own accounts. Nobody may make them with an OCS sign-in (api/ocs_identity.py),
                        whoever they are; the list they are also in says who may with an account of this server
 
   enforce              the callers this file is enforced for: "anonymous" (no usable login) and role names. A caller

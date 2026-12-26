@@ -150,6 +150,8 @@ def role_refusal(user, roles):
     """The 403 answer when the account's role is not one of roles, or None when it is."""
     required_roles = list(roles) if isinstance(roles, (list, tuple)) else [roles]
     if user.role not in required_roles:
+        if user.ocs_role is not None and account_types.ocs_role("teacher") in required_roles:
+            return ocs_identity.for_teachers_only()
         return {
             "message": f"Insufficient permissions. Required roles: {', '.join(required_roles)}",
             "data": None,

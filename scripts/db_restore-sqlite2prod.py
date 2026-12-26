@@ -432,8 +432,7 @@ def verify_push(cookies):
         return False
 
     with app.app_context():
-        from model.ocs_link import link_counts
-        local = {**local_counts(), **link_counts()}
+        local = local_counts()
 
     # Seed users/topics were filtered out of the upload, but production created
     # its own copies via generate_data(), so those rows exist on both sides.
