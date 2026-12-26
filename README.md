@@ -45,7 +45,20 @@ Guest, everybody else a User. Nobody becomes an Admin that way. The requests und
 | Setting | Without it | What it is |
 |---|---|---|
 | `OCS_AUTH_URL` | `https://flask.opencodingsociety.com` | The OCS server. Must be https, except on your own computer |
+| `VR_SIGN_UP` | `open` | `closed` closes public sign-up and changing one's own user ID here, because people come in through OCS. Switch it on last, when the hub and the game both use OCS accounts. Staff can still make accounts |
 | `OCS_VR_TEACHERS` | nobody | OCS user IDs that are teachers here although OCS doesn't say so, with commas between |
+
+**Old accounts.** Nobody is ever given an account that was already here because the user IDs are the same. They get a new one, and
+an Admin joins the old one to it on the server, from a list somebody has checked:
+
+```
+docker-compose exec web python scripts/ocs_accounts.py list
+docker-compose exec web python scripts/ocs_accounts.py join instance/join.csv            # shows what it would do
+docker-compose exec web python scripts/ocs_accounts.py join instance/join.csv --apply
+```
+
+The list has the columns `ocs_id,ocs_uid,vr_uid`. The scores, class places and saves of both accounts end up in the old one, and
+its old password stops working. The script's docstring has the details.
 
 **On your computer** a stand-in plays the OCS server, with made up people:
 `python scripts/ocs_stand_in.py --with-backend`. Its docstring says who is in it, and how to make it slow or fail.
