@@ -285,8 +285,14 @@ def main():
     check("two people who were mixed up can be put right in one file", code == code2 == 0 and same_but_for_the_ending(dry, real) and (visit(5, "daniel"), visit(6, "eve")) == ("eve", "dan"), real)
     check("neither old account is emptied or switched off by that", rows("SELECT COUNT(*) FROM users WHERE _uid IN ('dan', 'eve') AND active = 1") == [(2,)] and "keeps everything" in real
           and rows("SELECT u._uid, COUNT(*) FROM training_sessions s JOIN users u ON u.id = s.user_id GROUP BY u._uid ORDER BY 1") == [("dan", 1), ("eve", 1)])
-    check("whoever gets an account that was somebody else's isn't told which accounts went into it", rows(kept) == [(None,)] and "no longer shown to this one" in real, (rows(kept), real))
-    check("   and that user ID is still kept", visit(77, "daniel") == "daniel-ocs")
+    check("the user ID that went into his account goes with him, and not with the account", rows(kept) == [("eve",)], rows(kept))
+    add("mia"), visit(81, "ben")
+    join("81,ben,mia", apply=True)
+    code, real = join("82,mia,mia", relink=True, apply=True)
+    ben = "SELECT u._uid FROM ocs_joined_uids j LEFT JOIN users u ON u.id = j.user_id WHERE j.uid = 'ben'"
+    check("when somebody was joined to the wrong account, its owner isn't told about their user ID afterwards", code == 0 and visit(82, "mia") == "mia"
+          and rows(ben) == [(None,)] and "no longer shown to this one" in real, (rows(ben), real))
+    check("   and it is still kept", visit(83, "ben") == "ben-ocs")
     check("it warns when neither the id nor the user ID is the same", "neither the id nor the user ID" in real, real)
 
     # ---- Saved games that are hard to join

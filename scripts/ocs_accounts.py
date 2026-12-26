@@ -290,6 +290,8 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
         _empty_into(before, user, apply, say, copies)
     elif before is not None:
         say(f'RELINK: {before.uid!r} was theirs until now. It keeps everything it has, and belongs to nobody on OCS')
+        for kept in OcsJoinedUid.query.filter_by(user_id=before.id):
+            kept.user_id = user.id  # it was this person's, so it goes where they go
 
     if link is None:
         db.session.add(OcsLink(person, user, made=False))
