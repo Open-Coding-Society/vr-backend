@@ -127,6 +127,7 @@ if _runs_in_production and SECRET_KEY == 'SECRET_KEY':
 if _runs_in_production and not os.environ.get('DEFAULT_PASSWORD'):
     print("WARNING: DEFAULT_PASSWORD is not set, so seeded and reset accounts use the password written in the source.")
 # Set database configuration in Flask app
+app.config['RUNS_IN_PRODUCTION'] = _runs_in_production
 app.config['DB_ENDPOINT'] = DB_ENDPOINT
 app.config['DB_USERNAME'] = DB_USERNAME
 app.config['DB_PASSWORD'] = DB_PASSWORD

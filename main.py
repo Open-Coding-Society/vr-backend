@@ -14,7 +14,7 @@ from model.presence_schedule import seed_schedules
 # API endpoints
 from api.user import user_api 
 from api.authorize import throttled
-from api import access
+from api import access, ocs_identity
 from api.python_exec_api import python_exec_api
 from api.javascript_exec_api import javascript_exec_api
 from api.section import section_api
@@ -168,6 +168,9 @@ def load_user(user_id):
     if user.expired():
         return None  # an account with a lifetime (a guest) has no session once it has passed
     return user
+
+# A request with an OCS account is that person's and nobody else's (see api/ocs_identity.py)
+ocs_identity.init_app(app)
 
 # Every request is checked against model/dataconfigs/permissions.json before it reaches a route (see api/access.py)
 access.init_app(app)

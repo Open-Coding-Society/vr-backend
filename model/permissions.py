@@ -17,6 +17,8 @@ in none of them is one nobody may make:
 
   open_in_development  requests that are open while IS_PRODUCTION is not true, and in production are held to the
                        signed_in or roles list they are also in
+  not_with_ocs         requests that change accounts or roles, or list their private details. Nobody may make them with an OCS sign-in (api/ocs_identity.py),
+                       whoever they are; the list they are also in says who may with an account of this server
 
   enforce              the callers this file is enforced for: "anonymous" (no usable login) and role names. A caller
                        in it who is not allowed is refused before the route (api/access.py). For every other
@@ -33,7 +35,7 @@ from model import account_types
 
 OPEN_TO_ANYONE = ("public", "public_restricted", "legacy_open")
 LISTS = ("public", "public_restricted", "open_in_development", "device_key", "session", "signed_in")
-KEYS = LISTS + ("legacy_open", "roles", "enforce")
+KEYS = LISTS + ("legacy_open", "roles", "enforce", "not_with_ocs")
 ANONYMOUS = "anonymous"
 _REQUEST = re.compile(r"(GET|POST|PUT|PATCH|DELETE) /\S*")
 
@@ -89,6 +91,9 @@ def _check(data, known_roles):
     for request in data["open_in_development"]:
         if where.get(request) != "signed_in" and request not in in_a_role_list:
             raise ValueError(f"permissions.json: {request} is open in development, so signed_in or roles must say who may make it in production")
+    for request in _requests(data["not_with_ocs"], "not_with_ocs"):
+        if request not in where and request not in in_a_role_list:
+            raise ValueError(f"permissions.json: {request} is in not_with_ocs, so another list must say who may make it")
     enforce = data["enforce"]
     if not isinstance(enforce, list) or len(set(map(str, enforce))) != len(enforce):
         raise ValueError("permissions.json: enforce must be a list of callers, each once")
@@ -110,6 +115,7 @@ _legacy_open = frozenset(request for group in _data["legacy_open"] for request i
 _in = {name: frozenset(_data[name]) for name in LISTS}
 _in["legacy_open"] = _legacy_open
 _enforce = frozenset(_data["enforce"])
+_not_with_ocs = frozenset(_data["not_with_ocs"])
 
 
 def who_may_call(method, route, production=True):
@@ -123,6 +129,11 @@ def who_may_call(method, route, production=True):
             return name
     roles = sorted(role for role, requests in _data["roles"].items() if request in requests)
     return roles or None
+
+
+def not_with_ocs(method, route):
+    """Whether this request can't be made with an OCS sign-in."""
+    return f"{method} {route}" in _not_with_ocs
 
 
 def listed_as(method, route):
