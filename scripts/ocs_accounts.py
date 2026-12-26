@@ -24,7 +24,9 @@ What a row does:
     account is switched off, and its user ID stays kept for this person.
 
 It refuses a row, and changes nothing for it, when:
-  - no account has that vr_uid (capitals count), or it was joined into another account, or it is switched off,
+  - no account has that vr_uid (capitals count), or it was joined into another account,
+  - the account is switched off: the person would be locked out. Such rows are marked, and named together at the end, so
+    that staff can decide about each,
   - it is the last active Admin's account,
   - the account belongs to somebody else already, or the person to an account that wasn't made for them. --relink moves
     them, for somebody whose id or user ID on OCS has changed,
@@ -322,8 +324,13 @@ def join_accounts(path, apply=False, relink=False, out=print):
         references = _references(inspect(db.engine))
         twice = said_twice(rows)
         done = already = failed = 0
+        off = {}  # the accounts in the list that are switched off, with how many training sessions they have
         for line, ocs_id, ocs_uid, vr_uid in rows:
-            out(f'line {line}: ocs_uid {ocs_uid!r} (id {ocs_id}) -> {vr_uid!r}')
+            user = account(vr_uid)
+            is_off = user is not None and not user.active and not is_kept(vr_uid)  # one that was emptied stays off
+            if is_off:
+                off[vr_uid] = _count('SELECT COUNT(*) FROM training_sessions WHERE user_id = :id', id=user.id)
+            out(f"line {line}: ocs_uid {ocs_uid!r} (id {ocs_id}) -> {vr_uid!r}{'  [SWITCHED OFF]' if is_off else ''}")
             copies = []
             if apply:
                 db.session.rollback()  # see the database as it is now, whatever the row before did
@@ -352,6 +359,9 @@ def join_accounts(path, apply=False, relink=False, out=print):
                     break
         db.session.rollback()
         out(f"\n{len(rows)} row(s): {done} {'joined' if apply else 'would be joined'}, {already} so already, {failed} refused or failed")
+        if off:
+            out('Switched off here, so they are not joined: ' + ', '.join(f'{uid!r} ({sessions} session(s))' for uid, sessions in off.items()))
+            out('Decide for each whether staff should switch it on, and then run this again.')
         if not apply:
             out('DRY RUN: nothing changed. Add --apply to do it for real.')
     return 1 if failed else 0

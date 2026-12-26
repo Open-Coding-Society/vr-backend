@@ -235,6 +235,12 @@ def main():
             code, said = join(*lines, apply=apply)
             check(f"{label} is refused{' with --apply' if apply else ''} (exit 1), and nothing changes",
                   code == 1 and why in said and said.count("REFUSED") == len(lines) and unchanged(before), said)
+    code, said = join("1,new1,off", "2,new2,Ana", "3,third,gone")
+    check("a dry run marks an account that is switched off, and names it at the end for staff to decide", code == 1 and "-> 'off'  [SWITCHED OFF]" in said
+          and "Switched off here, so they are not joined: 'off' (0 session(s))\n" in said and said.count("SWITCHED OFF") == 1, said)
+    check("   and the rest of the list is still looked at", "1 would be joined" in said and unchanged(before), said)
+    code, said = join("2,new2,Ana")
+    check("   and without one it says nothing about it", "witched off here" not in said, said)
     for label, raw in (("another header", b"ocs_uid,ocs_id,vr_uid\nnew1,1,Ana\n"), ("no header", b"1,new1,Ana\n"), ("nothing in it", b""), ("only a header", b"ocs_id,ocs_uid,vr_uid\n"), ("too few values", b"ocs_id,ocs_uid,vr_uid\n1,new1,Ana\n2,new2\n"),
                        ("too many values", b"ocs_id,ocs_uid,vr_uid\n1,new1,Ana,x\n"), ("an id that isn't a number", b"ocs_id,ocs_uid,vr_uid\none,new1,Ana\n"), ("an id of 0", b"ocs_id,ocs_uid,vr_uid\n0,new1,Ana\n"),
                        ("an id that is too big", b"ocs_id,ocs_uid,vr_uid\n2147483648,new1,Ana\n"), ("an empty user ID", b"ocs_id,ocs_uid,vr_uid\n1, ,Ana\n"), ("no account", b"ocs_id,ocs_uid,vr_uid\n1,new1,\n"),
