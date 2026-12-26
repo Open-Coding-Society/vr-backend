@@ -200,7 +200,7 @@ def _read_additions(body):
     once = {}
     for person in people:
         uid = person.get('uid')
-        once.setdefault(uid_key(uid) if isinstance(uid, str) else repr(uid), person)
+        once.setdefault((True, uid_key(uid)) if isinstance(uid, str) else (False, repr(uid)), person)
     if len(uids) + len(once) > UIDS_MAX:
         raise VRClassError(f'At most {UIDS_MAX} people can be added at once')
     return uids, list(once.values())

@@ -371,6 +371,8 @@ def main():
           and body_of(r).get("added") == ["Lia"] and [line["uid"] for line in body_of(r)["refused"]] == [None]
           and "no.name" in [p["name"] for p in body_of(owner.get(url))["class"]["open_places"]], said(r))
     owner.delete(f"{url}/learners/Lia")
+    r = owner.post(f"{url}/learners", json={"ocs_people": [{"uid": 5, "name": "Five"}, {"uid": "5", "name": "Five"}]})
+    check("a number and the same number as text are two people in the answer", body_of(r).get("open") == ["5"] and len(body_of(r)["refused"]) == 1, said(r))
     with app.app_context():  # an old VR guest account that was joined to a student
         guest = User(name="Old Guest", uid="zz_oldguest", password=PASSWORD, role="Guest").create().activate()
         db.session.add(OcsLink(OcsPerson(65, "og", "Og", "User"), guest, made=False))

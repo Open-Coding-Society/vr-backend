@@ -62,7 +62,8 @@ places and saves of both accounts end up in the old one. A student's old passwor
 script's docstring has the details.
 
 **Going back** to the version before this: put that version back and leave the database as it is. It doesn't use the new tables and
-works with the new columns. Links and shared classes wait there until the newer version is back.
+works with the new columns. Links and shared classes wait there until the newer version is back. Don't run that version's `db_init.py` on it: it makes the
+accounts new and leaves the links to the old ones.
 
 **On your computer** a stand-in plays the OCS server, with made up people:
 `python scripts/ocs_stand_in.py --with-backend`. Its docstring says who is in it, and how to make it slow or fail.

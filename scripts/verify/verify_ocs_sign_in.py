@@ -484,6 +484,17 @@ def main():
         took = time.monotonic() - began
         check("somebody who is here for the first time is told soon that it's busy, and doesn't hold a thread for long", r.status_code == 503 and "busy" in r.get_json()["message"] and took < 9, (said(r), took))
         busy.rollback()
+    with app.app_context():
+        db.session.execute(text("UPDATE ocs_links SET role = 'Teacher' WHERE uid_key = 'ocs_ada'"))
+        db.session.commit()
+    forget()
+    with sqlite3.connect(path) as busy:
+        busy.execute("BEGIN IMMEDIATE")
+        r = browser("ocs_ada").get("/api/id", headers=BROWSER)
+        check("a role that changed on OCS has to be saved first, so that person waits", r.status_code == 503, said(r))
+        busy.rollback()
+    r = browser("ocs_ada").get("/api/id", headers=BROWSER)
+    check("   and has the new role afterwards", r.status_code == 200 and r.get_json()["role"] == "User", said(r))
     check("   and gets in afterwards", browser("ocs_first").get("/api/id", headers=BROWSER).status_code == 200)
 
     forget()

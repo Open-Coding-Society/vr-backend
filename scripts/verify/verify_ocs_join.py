@@ -48,6 +48,9 @@ def save(uid, day, results, **parts):
     return {"schema_version": 2, "learner_uid": uid, "updated_at": f"2026-12-{day:02d}T10:00:00.000Z", "free_play": results, "settings": {"input": uid}, **parts}
 
 
+BOSS_PASSWORD = "Aa1!" + secrets.token_urlsafe(16)  # new every run, for a throwaway database
+
+
 def main():
     real_before = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     socket.socket.connect = no_network
@@ -263,6 +266,25 @@ def main():
     check("a file from Excel works too", code == 0 and visit(1, "new1") == "Ana", said)
     code, said = join("90,new9,new1", apply=True)
     check("an emptied account can't be joined to anybody", code == 1 and "joined into another" in said, said)
+
+    # ---- An old guest account becomes an ordinary one, because guest accounts are switched off after a few hours
+    new_database("guest.db", teachers=False)
+    add("boss", "Admin"), add("gast", "Guest"), add("other_guest", "Guest")
+    with app.app_context():
+        db.session.execute(text("UPDATE users SET last_verified = '2026-01-01 00:00:00' WHERE _role = 'Guest'"))
+        db.session.commit()
+    code, dry = join("9,gast,gast")
+    check("a dry run says that a guest account becomes an ordinary one, and leaves it", code == 0 and "guest account" in dry and rows("SELECT _role FROM users WHERE _uid = 'gast'") == [("Guest",)], dry)
+    code, said = join("9,gast,gast", apply=True)
+    check("   and --apply does it", code == 0 and same_but_for_the_ending(dry, said) and rows("SELECT _role, active FROM users WHERE _uid = 'gast'") == [("User", 1)], said)
+    with app.app_context():
+        User.query.filter_by(_uid="boss").first().update({"password": BOSS_PASSWORD})
+        User.query.filter_by(_uid="boss").first().activate()
+    boss = app.test_client()
+    assert boss.post("/api/authenticate", json={"uid": "boss", "password": BOSS_PASSWORD}).status_code == 200, "could not sign in as boss"
+    seen, off = boss.get("/api/admin/accounts").status_code, boss.post("/api/guest/disable", json={}).status_code
+    check("so neither the list of accounts nor switching off the guests locks that person out", (seen, off) == (200, 200)
+          and rows("SELECT _uid, active FROM users WHERE _uid IN ('gast', 'other_guest') ORDER BY 1") == [("gast", 1), ("other_guest", 0)], (seen, off))
 
     # ---- Whoever was joined signs in with OCS from then on
     new_database("password.db", teachers=False)

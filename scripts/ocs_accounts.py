@@ -299,6 +299,9 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
 
     db.session.expire(user, ['ocs_link'])
     # Before it is linked: from then on a student's account gets no password any more.
+    if user._role in account_types.guest_roles():
+        say('it was a guest account, and becomes an ordinary one: guest accounts are switched off after a few hours')
+        user._role = account_types.ocs_role('other')
     if user._role in account_types.staff_roles():
         say('it is a staff account, so it keeps its password')
     else:

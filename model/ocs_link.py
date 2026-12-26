@@ -239,7 +239,7 @@ def _make_account(person):
     db.session.add_all([user, link])
     db.session.flush()
     for other in OcsLink.query.filter(OcsLink.ocs_id == person.id, OcsLink.id != link.id):
-        if not other.user.active:
+        if other.user is not None and not other.user.active:
             current_app.logger.warning('AUDIT ocs id %d is here again as ocs_uid=%r, and its account uid=%r is switched off', person.id, person.uid, other.user.uid)
     return link
 
