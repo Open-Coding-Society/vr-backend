@@ -20,7 +20,7 @@ import unicodedata
 from collections import namedtuple
 from datetime import timedelta
 
-from flask import current_app
+from flask import current_app, has_app_context
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.exceptions import BadRequest
@@ -141,9 +141,16 @@ def joined_uids(user):
     return [row.uid for row in OcsJoinedUid.query.filter_by(user_id=user.id).order_by(OcsJoinedUid.id)]
 
 
+@event.listens_for(User._uid, 'set')
+def _refuse_kept_uid(_user, uid, _old, _initiator):
+    """Said as soon as the user ID is given, so a sign-up answers 400 and one bad row doesn't stop an import."""
+    if isinstance(uid, str) and has_app_context() and is_kept(uid):
+        raise ReservedUidError()
+
+
 @event.listens_for(db.session, 'before_flush')
 def _refuse_kept_uids(session, _context, _instances):
-    """However an account is made or renamed, it doesn't get a user ID that is kept."""
+    """Asked again when it is saved: somebody's accounts may have been joined in between."""
     named = [row for row in session.new if isinstance(row, User)]
     named += [row for row in session.dirty if isinstance(row, User) and db.inspect(row).attrs['_uid'].history.has_changes()]
     for user in named:
@@ -167,7 +174,10 @@ def _free_uid(ocs_uid):
     taken_hashes = {key_hash for (key_hash,) in db.session.query(OcsJoinedUid.key_hash)}
 
     def is_free(uid):
-        return uid_key(uid) not in taken and OcsJoinedUid.hash_of(uid) not in taken_hashes
+        if uid_key(uid) in taken or OcsJoinedUid.hash_of(uid) in taken_hashes:
+            return False
+        # MySQL can also take josé and jose for the same, and would then refuse the new account every time.
+        return db.session.query(User.id).filter(User._uid == uid).first() is None
     if is_free(wanted):
         return wanted, False
     number = 1
@@ -209,7 +219,7 @@ def link_for(person, on_first_visit=None):
                 link.seen_at = training.utcnow()
                 db.session.commit()
             return link
-        except (IntegrityError, OperationalError):
+        except (IntegrityError, OperationalError, ReservedUidError):
             db.session.rollback()
             if attempt == TRIES:
                 raise
@@ -228,6 +238,11 @@ def ocs_uids(user_ids):
 
 # ── Migration (api/data_export_import_api.py and the scripts/db_* scripts) ────────────────────
 # An account is exported by its user ID, which stays the same on any database.
+
+def link_counts():
+    """The rows of both tables, by the names /api/export/counts uses."""
+    return {'ocs_links': OcsLink.query.count(), 'ocs_joined_uids': OcsJoinedUid.query.count()}
+
 
 def export_links(links=None):
     if links is None:
@@ -266,8 +281,10 @@ def _import(rows, kind, build):
     return stats
 
 
-def _account(uid):
-    return User.query.filter_by(_uid=uid).first() if isinstance(uid, str) and uid else None
+def account(uid):
+    """The account with exactly this user ID, or None. A database can also find one that only looks alike."""
+    user = User.query.filter_by(_uid=uid).first() if isinstance(uid, str) and uid else None
+    return user if user is not None and user.uid == uid else None
 
 
 def import_links(rows):
@@ -280,7 +297,7 @@ def import_links(rows):
         person = OcsPerson(number, row['ocs_uid'], row.get('name') or row['ocs_uid'], role)
         if OcsLink.of(person):
             return None
-        user = _account(row.get('uid'))
+        user = account(row.get('uid'))
         if user is None:
             raise ValueError(f"no account {row.get('uid')!r} for ocs_uid {person.uid!r}")
         if user.ocs_link is not None:
@@ -298,5 +315,5 @@ def import_joined_uids(rows):
         uid = row.get('uid')
         if not isinstance(uid, str) or not uid:
             raise ValueError('no uid')
-        return None if is_kept(uid) else OcsJoinedUid(uid, _account(row.get('into')), training.read_time(row.get('joined_at')))
+        return None if is_kept(uid) else OcsJoinedUid(uid, account(row.get('into')), training.read_time(row.get('joined_at')))
     return _import(rows, 'OcsJoinedUid', build)
