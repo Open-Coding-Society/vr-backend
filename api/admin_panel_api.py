@@ -11,13 +11,17 @@ panel's other buttons use routes that were already here: /api/user/<uid>/role, /
 DELETE /api/user, /api/guest/window and /api/guest/disable. Each of those checks the caller again, so
 the actions listed here only decide which buttons to show.
 
+Somebody who signs in with an OCS account (api/ocs_identity.py) can't use any of those buttons. A teacher gets the list to pick
+students from, and only what that needs: {uid, ocs_uid, name, role, active, sections}, without emails.
+
 Manual requests are in api/admin_panel.http; scripts/verify/verify_admin_panel.py checks every rule here.
 """
 from flask import Blueprint, current_app, g, request
 from flask_restful import Api, Resource
 
+from api import ocs_identity
 from api.authorize import token_required
-from model import account_types, guest_window
+from model import account_types, guest_window, ocs_link
 from model.user import User
 
 admin_panel_api = Blueprint('admin_panel_api', __name__, url_prefix='/api/admin/accounts')
@@ -54,6 +58,18 @@ def account_row(account, actor):
     }
 
 
+def picker_row(account, ocs_uid):
+    """An account in the list an OCS teacher picks students from. A teacher on OCS is shown as one."""
+    return {
+        'uid': account.uid,
+        'ocs_uid': ocs_uid,
+        'name': account.name,
+        'role': account.role if account.is_staff() or not ocs_link.is_staff(account) else 'Teacher',
+        'active': account.active,
+        'sections': [section.abbreviation for section in account.sections],
+    }
+
+
 class AdminPanelAPI:
 
     class _Accounts(Resource):
@@ -61,6 +77,10 @@ class AdminPanelAPI:
         def get(self):
             actor = g.current_user
             accounts = User.query.order_by(User.id).all() if actor.is_staff() else [actor]
+            if ocs_identity.opted_in():
+                uids = ocs_link.ocs_uids(account.id for account in accounts)
+                return {'accounts': [picker_row(account, uids.get(account.id)) for account in accounts],
+                        'is_staff': actor.is_staff(), 'is_admin': False, 'role_options': []}
             for account in accounts:
                 if account.active and account.expired():
                     account.deactivate()  # a guest whose time has passed is shown as inactive, its record kept
