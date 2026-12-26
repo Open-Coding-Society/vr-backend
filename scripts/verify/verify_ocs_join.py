@@ -278,11 +278,15 @@ def main():
     check("and --apply does the same, and says who it was taken from", code == 0 and same_but_for_the_ending(dry, real) and "RELINK: it is taken from ocs_uid 'dan' (id 5)" in real, real)
     check("he has his old account, with what he did since", visit(5, "daniel") == "dan" and rows("SELECT COUNT(*) FROM training_sessions s JOIN users u ON u.id = s.user_id WHERE u._uid = 'dan'") == [(1,)])
     check("and the old name counts as somebody new", visit(5, "dan") == "dan-ocs")
+    kept = "SELECT u._uid FROM ocs_joined_uids j LEFT JOIN users u ON u.id = j.user_id WHERE j.uid = 'daniel'"
+    check("and his account remembers the one that went into it", rows(kept) == [("dan",)], rows(kept))
     code, dry = join("5,daniel,eve", "6,eve,dan", relink=True)
     code2, real = join("5,daniel,eve", "6,eve,dan", relink=True, apply=True)
     check("two people who were mixed up can be put right in one file", code == code2 == 0 and same_but_for_the_ending(dry, real) and (visit(5, "daniel"), visit(6, "eve")) == ("eve", "dan"), real)
     check("neither old account is emptied or switched off by that", rows("SELECT COUNT(*) FROM users WHERE _uid IN ('dan', 'eve') AND active = 1") == [(2,)] and "keeps everything" in real
           and rows("SELECT u._uid, COUNT(*) FROM training_sessions s JOIN users u ON u.id = s.user_id GROUP BY u._uid ORDER BY 1") == [("dan", 1), ("eve", 1)])
+    check("whoever gets an account that was somebody else's isn't told which accounts went into it", rows(kept) == [(None,)] and "no longer shown to this one" in real, (rows(kept), real))
+    check("   and that user ID is still kept", visit(77, "daniel") == "daniel-ocs")
     check("it warns when neither the id nor the user ID is the same", "neither the id nor the user ID" in real, real)
 
     # ---- Saved games that are hard to join

@@ -10,6 +10,7 @@ the person's on their first visit, when OCS itself says who they are (claim_open
 """
 import hashlib
 import unicodedata
+from collections import Counter
 
 from sqlalchemy.orm import joinedload
 
@@ -106,11 +107,13 @@ class VRClassOpenPlace(db.Model):
 
 
 def last_seen_users(ocs_uids):
-    """{uid_key: account} for those of these OCS user IDs that somebody here is linked to, as OcsLink.last_seen says."""
+    """{uid_key: (account, whether several people have used the user ID)} for those of these OCS user IDs that somebody
+    here is linked to, as OcsLink.last_seen says."""
     # Read together first. For most people of a new class there is no link, and then nothing more is asked.
     links = (OcsLink.query.filter(OcsLink.uid_key.in_([uid_key(uid) for uid in ocs_uids]))
              .options(joinedload(OcsLink.user).options(joinedload(User.ocs_link)).lazyload('*')).all())
-    return {link.uid_key: OcsLink.last_seen(link.ocs_uid).user for link in links}
+    used = Counter(link.uid_key for link in links)
+    return {link.uid_key: (OcsLink.last_seen(link.ocs_uid).user, used[link.uid_key] > 1) for link in links}
 
 
 def can_learn(user):

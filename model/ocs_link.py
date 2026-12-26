@@ -39,6 +39,11 @@ SEEN_EVERY = timedelta(minutes=5)  # how exact seen_at is, so that a busy person
 OcsPerson = namedtuple('OcsPerson', 'id uid name role')
 
 
+class OcsPasswordError(BadRequest):
+    """Somebody tries to give an account that was made for an OCS person a password. A 400 with this text."""
+    description = 'This person signs in with their OCS account, so their account here has no password to change.'
+
+
 class ReservedUidError(BadRequest):
     """A new account asks for a user ID that was joined into somebody's account. A 400 with this text."""
     description = 'This user ID belonged to an account that was joined into another one. Choose another user ID.'
@@ -57,6 +62,12 @@ def person_key(ocs_id, ocs_uid):
 def random_password():
     """A password that follows the rule and that nobody knows."""
     return 'Aa1!' + secrets.token_urlsafe(32)
+
+
+def first_token_version():
+    """Where the logins of a made account start. A login names only a user ID, or a number, and this version of it. So one
+    from an earlier account that had the same must not fit by chance."""
+    return 1000 + secrets.randbelow(2 ** 30)
 
 
 class OcsLink(db.Model):
@@ -89,7 +100,7 @@ class OcsLink(db.Model):
         self.person_key = person_key(person.id, person.uid)
         self.ocs_id = person.id
         self.ocs_uid = person.uid
-        self.uid_key = uid_key(person.uid)
+        self.uid_key = uid_key(person.uid)[:TEXT_MAX]  # some letters are two without capitals
         self.name = person.name
         self.role = person.role
 
@@ -99,12 +110,18 @@ class OcsLink(db.Model):
         return OcsLink.query.filter_by(person_key=person_key(person.id, person.uid)).first()
 
     @staticmethod
-    def last_seen(ocs_uid):
-        """The link of whoever used this OCS user ID last, or None."""
+    def all_with(ocs_uid):
+        """The links of everybody who has used this OCS user ID. Mostly one, or none."""
         key = uid_key(ocs_uid)
         # Compared again here: some databases find text that only looks alike.
-        found = [link for link in OcsLink.query.filter_by(uid_key=key) if link.uid_key == key]
-        return max(found, key=lambda link: (link.seen_at, link.id), default=None)
+        return [link for link in OcsLink.query.filter_by(uid_key=key) if link.uid_key == key]
+
+    @staticmethod
+    def last_seen(ocs_uid, role=None):
+        """The link of whoever used this OCS user ID last, or None. When several people have, somebody with this role goes
+        first, and a guest goes last: anybody can be one, with any user ID."""
+        guests = account_types.guest_roles()
+        return max(OcsLink.all_with(ocs_uid), key=lambda link: (link.role == role, link.role not in guests, link.seen_at, link.id), default=None)
 
 
 class OcsJoinedUid(db.Model):
@@ -139,6 +156,16 @@ def is_kept(uid):
 def joined_uids(user):
     """The user IDs whose accounts were joined into this one, oldest first."""
     return [row.uid for row in OcsJoinedUid.query.filter_by(user_id=user.id).order_by(OcsJoinedUid.id)]
+
+
+@event.listens_for(User._password, 'set')
+def _refuse_password(user, _password, _old, _initiator):
+    """An account that was made for somebody from OCS is only theirs through OCS, whichever route wants to change it. One from
+    before that was joined to them keeps working the way it did."""
+    if has_app_context():
+        with db.session.no_autoflush:
+            if user.ocs_link is not None and user.ocs_link.made:
+                raise OcsPasswordError()
 
 
 @event.listens_for(User._uid, 'set')
@@ -192,9 +219,13 @@ def _make_account(person):
     user = User(name=person.name, uid=uid, password=random_password(), role=account_types.ocs_role('other'))
     user.active = True
     user.last_verified = training.utcnow()
+    user.token_version = first_token_version()
     link = OcsLink(person, user, uid_taken=uid_taken)
     db.session.add_all([user, link])
     db.session.flush()
+    for other in OcsLink.query.filter(OcsLink.ocs_id == person.id, OcsLink.id != link.id):
+        if not other.user.active:
+            current_app.logger.warning('AUDIT ocs id %d is here again as ocs_uid=%r, and its account uid=%r is switched off', person.id, person.uid, other.user.uid)
     return link
 
 
@@ -307,6 +338,8 @@ def import_links(rows):
             raise ValueError(f'the account {user.uid!r} already belongs to ocs_uid {user.ocs_link.ocs_uid!r}')
         with db.session.no_autoflush:
             link = OcsLink(person, user, made=row.get('made') is True, uid_taken=row.get('uid_taken') is True)
+            if link.made:
+                user.token_version = first_token_version()
             link.linked_at = training.read_time(row.get('linked_at')) or link.linked_at
             link.seen_at = training.read_time(row.get('seen_at')) or link.seen_at
         return link

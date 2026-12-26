@@ -354,6 +354,20 @@ def main():
           and "j.new" not in [p["ocs_uid"] for p in now_has["open_places"]], now_has)
     check("and can be taken out again", owner.delete(f"{url}/learners/zz_joan").status_code == 200)
 
+    # ---- One OCS user ID that two people have used
+    visit(61, "Lia", "Lia Real")
+    visit(62, "lia ", "Not Lia", "Guest")
+    r = owner.post(f"{url}/learners", json={"ocs_people": [{"uid": "lia", "name": "Lia"}]})
+    lines = {line["uid"]: line for line in body_of(owner.get(url))["class"]["learners"]}
+    check("a guest who came with her user ID doesn't take her place", body_of(r).get("added") == ["lia"] and "Lia" in lines and "lia-ocs" not in lines, said(r))
+    check("   and the teacher is asked to confirm, because two people have used it", lines.get("Lia", {}).get("new") is True, lines.get("Lia"))
+    visit(63, "Mr.P", "Mr P", "Teacher")
+    visit(64, "mr.p", "Not Mr P")
+    r = owner.post(f"{url}/teachers", json={"uid": "Mr.P"})
+    check("a student who came with a teacher's user ID later isn't added in his place", r.status_code == 200 and "Mr P" in [t["name"] for t in body_of(r)["teachers"]], said(r))
+    owner.delete(f"{url}/teachers/Mr.P")
+    owner.delete(f"{url}/learners/Lia")
+
     # ---- Confirming somebody new
     who = f"{url}/learners/ZZ_Dee-ocs"
     for label, body in (("true", {"new": True}), ("nothing", {}), ("text", {"new": "false"}), ("0", {"new": 0})):

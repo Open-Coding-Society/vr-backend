@@ -280,7 +280,7 @@ class VRClassAPI:
             uid = read_ocs_uid(json_object().get('uid'))
             if uid is None:
                 raise VRClassError("uid must be the teacher's OCS user ID")
-            link = OcsLink.last_seen(uid)
+            link = OcsLink.last_seen(uid, role=account_types.ocs_role('teacher'))
             if link is None:
                 raise VRClassError('Ask them to open the hub once.', 404)
             added = not vr_class.is_taught_by(link.user)
@@ -337,7 +337,7 @@ class VRClassAPI:
             def refuse(uid, reason):
                 answer['refused'].append({'uid': uid, 'reason': reason})
 
-            def add(uid, user):
+            def add(uid, user, is_new=False):
                 # A place kept for this person, from when they were a guest for example, becomes theirs.
                 kept = vr_class.open_place_of(user.ocs_link.ocs_uid) if user.ocs_link else None
                 if vr_class.place_of(user):
@@ -346,7 +346,7 @@ class VRClassAPI:
                     reason = can_learn(user) or (full if kept is None and vr_class.is_full() else None)
                     if reason is not None:
                         return refuse(uid, reason)
-                    vr_class.add(user)
+                    vr_class.add(user, is_new)
                     answer['added'].append(uid)
                     added.append(f'learner uid={user.uid!r}')
                 if kept is not None:
@@ -361,7 +361,8 @@ class VRClassAPI:
                 if ocs_uid is None or name is None:
                     refuse(uid, "This user ID or name can't be used.")
                 elif uid_key(ocs_uid) in linked:
-                    add(uid, linked[uid_key(ocs_uid)])
+                    # When several people have used the user ID, a teacher has to say whether this is the right one.
+                    add(uid, *linked[uid_key(ocs_uid)])
                 elif vr_class.open_place_of(ocs_uid):
                     answer['already'].append(uid)
                 elif vr_class.is_full():

@@ -244,8 +244,8 @@ def main():
     parser.add_argument("--mode", choices=MODES, default="ok")
     parser.add_argument("--only-backend", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if os.environ.get("IS_PRODUCTION", "false").lower() == "true":
-        parser.error("this lets anybody in as anybody, so it doesn't run where IS_PRODUCTION is true")
+    if os.environ.get("IS_PRODUCTION", "").lower() not in ("", "false", "0", "no") or (os.environ.get("DB_ENDPOINT") and not args.only_backend):
+        parser.error("this lets anybody in as anybody, so it doesn't run on a real server (IS_PRODUCTION or DB_ENDPOINT is set)")
     if args.only_backend:
         return run_backend(args.backend_port, args.port, args.keep)
     if args.join:

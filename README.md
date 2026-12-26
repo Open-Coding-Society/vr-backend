@@ -29,7 +29,7 @@ here belongs to that person. A request without the header or the token works as 
 | Answer | When |
 |---|---|
 | 401 | Not signed in to OCS |
-| 403 | OCS or our staff switched the account off (the message says why), or a change that didn't come from the OCS website |
+| 403 | OCS or our staff switched the account off (the message says why), or a request with the cookie that didn't come from the OCS website |
 | 409 with `changed_person` | The page was opened for somebody else (`X-VR-Person: <their user ID here>`) |
 | 503 | The OCS server can't be asked now. Never read this as signed out |
 
@@ -46,7 +46,7 @@ Guest, everybody else a User. Nobody becomes an Admin that way. The requests und
 |---|---|---|
 | `OCS_AUTH_URL` | `https://flask.opencodingsociety.com` | The OCS server. Must be https, except on your own computer |
 | `VR_SIGN_UP` | `open` | `closed` closes public sign-up and changing one's own user ID here, because people come in through OCS. Switch it on last, when the hub and the game both use OCS accounts. Staff can still make accounts |
-| `OCS_VR_TEACHERS` | nobody | OCS user IDs that are teachers here although OCS doesn't say so, with commas between |
+| `OCS_VR_TEACHERS` | nobody | Who is a teacher here although OCS doesn't say so: OCS id and user ID, such as `12:mr_m`, with commas between |
 
 **Old accounts.** Nobody is ever given an account that was already here because the user IDs are the same. They get a new one, and
 an Admin joins the old one to it on the server, from a list somebody has checked:

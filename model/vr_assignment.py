@@ -140,8 +140,8 @@ class VRClass(db.Model):
     def is_taught_by(self, user):
         return self.owner_id == user.id or any(teacher.user_id == user.id for teacher in self.teachers)
 
-    def add(self, user):
-        self.places.append(VRClassLearner(user_id=user.id, user=user, added_at=now()))
+    def add(self, user, is_new=False):
+        self.places.append(VRClassLearner(user_id=user.id, user=user, added_at=now(), is_new=is_new))
 
     def remove(self, user_id):
         """True when that account was in the class. What it was assigned is kept, for if it comes back."""

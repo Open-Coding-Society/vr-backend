@@ -50,6 +50,7 @@ def main():
 
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     from werkzeug.serving import make_server
+    from flask import Flask, redirect
     import ocs_stand_in
     people = (*ocs_stand_in.PEOPLE,
               ocs_stand_in.person(120, "zz_admin", "Not The Admin"), ocs_stand_in.person(121, "ZZ_Teacher", "Not The Teacher"),
@@ -206,6 +207,40 @@ def main():
     check("the same user ID with another OCS id is somebody else, with their own account",
           (first["uid"], second["uid"], second["uid_taken"]) == ("ocs_teacher2", "ocs_teacher2-ocs", True) and first["id"] != second["id"], (first["uid"], second["uid"]))
 
+    # ---- Attacks: an old login for an account that isn't there any more
+    with app.app_context():
+        early = User(name="Early Bird", uid="ocs_admin2", password=PASSWORD).create().activate()
+        number = early.id
+    first = browser(vr="ocs_admin2")
+    flask_page = app.test_client()
+    flask_page.post("/login", data={"username": "ocs_admin2", "password": PASSWORD})
+    with app.app_context():
+        User.query.filter_by(_uid="ocs_admin2").first().delete()
+    ocs.config["PEOPLE"]["ocs_admin2"] = ocs_stand_in.person(140, "ocs_admin2", "The Real One")
+    me = browser("ocs_admin2").get("/api/id", headers=BROWSER).get_json()
+    check("(somebody from OCS now has the user ID and the number of an account that was deleted)", (me["uid"], me["id"]) == ("ocs_admin2", number), me)
+    check("a login of the deleted account doesn't open theirs", first.get("/api/id").status_code == 401, said(first.get("/api/id")))
+    check("   and neither does a session", flask_page.get("/users/table2").status_code != 200)
+    versions = [row[0] for row in in_db("SELECT u.token_version FROM users u JOIN ocs_links l ON l.user_id = u.id")]
+    check("   because nobody can know at which number their logins start", min(versions) >= 1000 and len(set(versions)) == len(versions), versions)
+    for label, change in (("their own old way to change it", {"password": PASSWORD}), ("an already hashed one", {"password": "pbkdf2:sha256:1000$x$" + "0" * 64})):
+        with app.app_context():
+            theirs, before_it = User.query.filter_by(_uid="ocs_admin2").first(), in_db("SELECT _password FROM users WHERE _uid = 'ocs_admin2'")
+            try:
+                theirs.update(change)
+                refused = False
+            except Exception as error:
+                refused = getattr(error, "code", None) == 400
+            db.session.rollback()
+        check(f"an account made for somebody from OCS never gets a password: {label}", refused and in_db("SELECT _password FROM users WHERE _uid = 'ocs_admin2'") == before_it)
+    r = browser(vr="zz_admin").post("/api/admin/accounts/ocs_admin2/reset-password", json={})
+    check("   also not from an Admin, who is told why", r.status_code == 400 and "OCS" in r.get_json()["message"], said(r))
+    r = browser(vr="zz_admin").post("/api/admin/accounts/zz_student/reset-password", json={})
+    check("   while an ordinary account can get one", r.status_code == 200, said(r))
+    with app.app_context():
+        User.query.filter_by(_uid="zz_student").first().update({"password": PASSWORD})
+    before = accounts()[:3]
+
     # ---- A page that was opened for one person, and then somebody else signs in
     shared = browser("ocs_ada")
     for_ada = {**BROWSER, "Origin": HERE, "X-VR-Person": "ocs_ada"}
@@ -294,13 +329,18 @@ def main():
     check("a browser may send the header from our website (CORS)", r.status_code == 200 and "x-ocs-account" in r.headers.get("Access-Control-Allow-Headers", "").lower()
           and r.headers.get("Access-Control-Allow-Origin") == "https://pages.opencodingsociety.com" and r.headers.get("Access-Control-Allow-Credentials") == "true", dict(r.headers))
 
+    for origin, status in (("https://evil.example", 403), ("https://open-coding-society.github.io", 403), ("https://other.opencodingsociety.com", 403), ("null", 403),
+                           ("https://pages.opencodingsociety.com", 200), ("http://localhost:4500", 200), (None, 200)):
+        r = ada.get("/api/vr/assignments", headers={**BROWSER, **({"Origin": origin} if origin else {})})
+        check(f"reading with the cookie from {origin or 'nowhere (a page of the same server sends none)'}: {status}", r.status_code == status, said(r))
+
     # ---- Accounts and roles aren't changed with an OCS sign-in
     listed = sorted(request for request in permissions.every_request() if permissions.not_with_ocs(*request.split(" ", 1)))
     check("there are requests it can't make", len(listed) >= 18, listed)
     tess = browser("ocs_teacher")
     for request_ in listed:
         method, route = request_.split(" ", 1)
-        route = route.replace("<string:uid>", "zz_student").replace("<int:user_id>", "3")
+        route = route.replace("<string:uid>", "zz_student").replace("<int:user_id>", "3").replace("<int:record_id>", "1")
         r = tess.open(route, method=method, json={"uid": "zz_student", "role": "Teacher", "password": PASSWORD, "name": "Changed", "minutes": 5}, headers={**BROWSER, "Origin": HERE})
         check(f"a teacher from OCS can't {request_}", r.status_code == 403, said(r))
     check("and no account was changed by all that", accounts()[:3] == before)
@@ -316,6 +356,17 @@ def main():
     check("   and a student gets only their own line", [row["uid"] for row in answer["accounts"]] == ["ocs_ada"])
     answer = browser(vr="zz_teacher").get("/api/admin/accounts").get_json()
     check("   while an account of this server sees what it did", {"email", "actions", "id"} <= set(answer["accounts"][0]) and "guest_window" in answer)
+
+    r = browser("ocs_ada").get("/api/study", headers=BROWSER)
+    check("the study records, which only know the Flask session, aren't given to somebody from OCS", r.status_code == 403, said(r))
+
+    # ---- OCS_VR_TEACHERS
+    for listed_as, uid, number, role in (("ocs_ada", "ocs_ada", 104, "Teacher"), ("104:ocs_ada", "ocs_ada", 104, "Teacher"), ("104:OCS_Ada", "ocs_ada", 104, "Teacher"),
+                                         ("999:ocs_ada", "ocs_ada", 104, "User"), ("104", "ocs_ada", 104, "User")):
+        app.config["OCS_VR_TEACHERS"] = ocs_identity.read_teachers(listed_as)
+        got = browser(uid).get("/api/id", headers=BROWSER).get_json()["role"]
+        check(f"OCS_VR_TEACHERS={listed_as}: {uid} with OCS id {number} is a {role}", got == role, got)
+    app.config["OCS_VR_TEACHERS"] = frozenset()
 
     # ---- An account that staff switched off, and one that OCS refuses
     in_app = app.app_context()
@@ -368,6 +419,14 @@ def main():
         check("   it is still asked about somebody else", ocs.config["ASKED"] == asked + 1)
         mode("ok")
         check("   who gets in as soon as it answers", browser("ocs_teacher").get("/api/id", headers=BROWSER).status_code == 200)
+    deep = Flask("deep")
+    deep.add_url_rule("/api/id", view_func=lambda: ("[" * 400000 + "]" * 400000, 200, {"Content-Type": "application/json"}), endpoint="deep")
+    other = make_server("127.0.0.1", 0, deep, threaded=True)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    app.extensions["ocs_server"] = ocs_identity.OcsServer(f"http://127.0.0.1:{other.server_port}")
+    r = browser("ocs_ada").get("/api/id", headers=BROWSER)
+    check("OCS answers something nested without end: 503", r.status_code == 503, said(r))
+    other.shutdown()
     forget()
     mode("down")
     r = browser("ocs_ada").get("/api/id", headers=BROWSER)
@@ -400,7 +459,6 @@ def main():
     check("   while an account of this server works as ever", browser(vr="zz_student").get("/api/id").status_code == 200)
     mode("ok")
 
-    from flask import Flask, redirect
     elsewhere = Flask("elsewhere")
     elsewhere.add_url_rule("/api/id", view_func=lambda: redirect(f"{address}/yes"), endpoint="id")
     elsewhere.add_url_rule("/yes", view_func=lambda: {"id": 1, "uid": "ocs_teacher", "name": "Yes", "is_teacher": True}, endpoint="yes")

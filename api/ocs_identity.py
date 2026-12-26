@@ -20,7 +20,8 @@ since, in another tab, the answer is 409 before anything is read or done, so a c
 
 Settings (.env):
   OCS_AUTH_URL       the OCS server, https://flask.opencodingsociety.com by default. Must be https, except on this computer
-  OCS_VR_TEACHERS    OCS user IDs that are teachers here although OCS doesn't say so, with commas between. Empty by default
+  OCS_VR_TEACHERS    who is a teacher here although OCS doesn't say so: OCS id and user ID, such as 12:mr_m, with commas
+                     between. The user ID alone works too, but somebody else could register it. Empty by default
 """
 import hashlib
 import json
@@ -172,7 +173,7 @@ def _read_json(kind, body):
         return {}
     try:
         answer = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return answer if isinstance(answer, dict) else {}
 
@@ -203,11 +204,25 @@ def opted_in():
     return "X-OCS-Account" in request.headers or _header_token() is not None
 
 
+def read_teachers(setting):
+    """OCS_VR_TEACHERS as a set: (OCS id, user ID) for 12:mr_m, and only the user ID for mr_m."""
+    teachers = set()
+    for entry in filter(None, (entry.strip() for entry in setting.split(","))):
+        number, colon, uid = entry.partition(":")
+        teachers.add((int(number), uid_key(uid)) if colon and number.strip().isdecimal() else uid_key(entry))
+    return frozenset(teachers)
+
+
+def _is_listed(answer):
+    key = uid_key(answer["uid"])
+    return not {key, (answer["id"], key)}.isdisjoint(current_app.config["OCS_VR_TEACHERS"])
+
+
 def _role(answer):
     """What this person may do here. Never Admin, whatever OCS says."""
     if answer["limited"] is True:
         return account_types.ocs_role("limited")
-    if answer["is_teacher"] is True or answer["is_admin"] is True or uid_key(answer["uid"]) in current_app.config["OCS_VR_TEACHERS"]:
+    if answer["is_teacher"] is True or answer["is_admin"] is True or _is_listed(answer):
         return account_types.ocs_role("teacher")
     return account_types.ocs_role("other")
 
@@ -264,9 +279,11 @@ def _check_request():
     g._login_user = current_app.login_manager.anonymous_user()
     if request.method == "OPTIONS" or request.url_rule is None:
         return None
-    # The browser adds the cookie to a request from any page, so a change has to come from our own website.
-    if request.method not in SAFE and _header_token() is None and not _origin_is_ours(request.headers.get("Origin")):
-        return Refused(403, "This change has to come from the OCS website.").answer
+    # The browser adds the cookie to a request from any page, so it has to come from our own website. A browser may leave the
+    # Origin out when it only reads from the same server, but never for a change.
+    origin = request.headers.get("Origin")
+    if _header_token() is None and (request.method not in SAFE or origin is not None) and not _origin_is_ours(origin):
+        return Refused(403, "This has to come from the OCS website.").answer
     if "X-VR-Person" in request.headers:
         request.identified_caller = identify()  # where api/authorize.py's identify looks first
         if request.identified_caller[0] is None:
@@ -277,7 +294,7 @@ def _check_request():
     if permissions.who_may_call(method, request.url_rule.rule) == "session":
         return Refused(403, "This page is for the OCS VR site's own sign-in.").answer
     if permissions.not_with_ocs(method, request.url_rule.rule):
-        return Refused(403, "Accounts are managed on the OCS VR site, signed in there. An OCS sign-in can't do that.").answer
+        return Refused(403, "This can't be done with an OCS sign-in, only with an account of the OCS VR site.").answer
     return None
 
 
@@ -304,7 +321,7 @@ def _forget(_error=None):
 
 def init_app(app):
     """Must come before api/access.py's init_app: its check has to find nobody else signed in."""
-    app.config["OCS_VR_TEACHERS"] = frozenset(uid_key(uid) for uid in os.environ.get("OCS_VR_TEACHERS", "").split(",") if uid.strip())
+    app.config["OCS_VR_TEACHERS"] = read_teachers(os.environ.get("OCS_VR_TEACHERS", ""))
     app.extensions["ocs_server"] = OcsServer(os.environ.get("OCS_AUTH_URL") or DEFAULT_ADDRESS)
     app.before_request(_check_request)
     app.after_request(_add_to_id)

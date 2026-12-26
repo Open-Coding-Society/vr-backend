@@ -279,6 +279,10 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
         say(f'RELINK: it is taken from ocs_uid {held.ocs_uid!r} (id {held.ocs_id}), who counts as somebody new from then on')
         if held.ocs_id != ocs_id and held.uid_key != uid_key(ocs_uid):
             say('NOTE: neither the id nor the user ID is the same. Make sure it is the same person')
+            # Those belong to whoever had the account until now, and the game would move their waiting scores to this person.
+            for kept in OcsJoinedUid.query.filter_by(user_id=user.id):
+                say(f'{kept.uid!r} went into it for the person before, and is no longer shown to this one')
+                kept.user_id = None
         db.session.delete(held)
         db.session.flush()
     if before is not None and link.made:

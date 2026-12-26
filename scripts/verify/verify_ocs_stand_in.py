@@ -92,9 +92,14 @@ def main():
           and "Access-Control-Allow-Origin" not in ask("GET", "/api/id", cookie=ada, origin="http://localhost.elsewhere.example")[1])
     server.shutdown()
 
-    done = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ocs_stand_in.py")], env={**os.environ, "IS_PRODUCTION": "true"},
-                          capture_output=True, text=True, timeout=60)
-    check("it refuses to run where IS_PRODUCTION is true", done.returncode == 2 and "IS_PRODUCTION" in done.stderr, done.stderr[-200:])
+    for setting, value in (("IS_PRODUCTION", "true"), ("IS_PRODUCTION", "1"), ("DB_ENDPOINT", "db.example")):
+        try:
+            done = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ocs_stand_in.py"), "--port", "0"], env={**os.environ, setting: value},
+                                  capture_output=True, text=True, timeout=15)
+            refused = done.returncode == 2 and "real server" in done.stderr
+        except subprocess.TimeoutExpired:
+            refused = False
+        check(f"it refuses to run where {setting} is {value}", refused)
 
     print(f"\n{len(_failures)} failed" if _failures else "\nAll checks passed.")
     return 1 if _failures else 0

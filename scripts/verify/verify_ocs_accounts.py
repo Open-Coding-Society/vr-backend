@@ -204,7 +204,6 @@ def main():
         user.name = "Tess New"
         db.session.commit()
         user.update({"name": "Tess Newer", "school": "Somewhere"})
-        user.set_password(PASSWORD)
         db.session.commit()
         link_for(person(1, "tess", "Guest"))
         db.session.commit()
@@ -253,6 +252,7 @@ def main():
     asked = []
     with app.app_context():
         user = link_for(person(70, "sam")).user
+        user.ocs_link.made = False  # as if it had been joined, so that it has a password
         user.set_password(PASSWORD)
         db.session.commit()
     sam_ocs = client_for("sam-ocs")
