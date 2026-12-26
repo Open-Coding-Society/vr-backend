@@ -193,6 +193,19 @@ def main():
         check("one request leaves nothing behind for the next", [(a["uid"], a["role"]) for a in (first, second, third)]
               == [("ocs_teacher", "Teacher"), ("zz_student", "User"), ("ocs_teacher", "Teacher")])
 
+        kept = User.query.filter_by(_uid="ocs_teacher").first()
+        browser("ocs_teacher").get("/api/id", headers=BROWSER)
+        check("   also not the role, on an account that is still in memory", kept.role == "User" and not kept.is_teacher(), kept.role)
+
+    # ---- Attacks: somebody registers a user ID on OCS that another person had there
+    ocs.config["PEOPLE"]["ocs_teacher2"]["id"] = 900
+    first = browser("ocs_teacher2").get("/api/id", headers=BROWSER).get_json()
+    ocs.config["PEOPLE"]["ocs_teacher2"]["id"] = 901
+    forget()
+    second = browser("ocs_teacher2").get("/api/id", headers=BROWSER).get_json()
+    check("the same user ID with another OCS id is somebody else, with their own account",
+          (first["uid"], second["uid"], second["uid_taken"]) == ("ocs_teacher2", "ocs_teacher2-ocs", True) and first["id"] != second["id"], (first["uid"], second["uid"]))
+
     # ---- Attacks: tokens
     forget()
     made_up = ("eyJhbGciOiJIUzI1NiJ9.eyJfdWlkIjoib2NzX3RlYWNoZXIifQ.c2lnbmF0dXJl", token("ocs_teacher")[:-4] + "AAAA")
@@ -345,6 +358,18 @@ def main():
     check("   and the next one at once", status == 503 and time.monotonic() - began < 0.5)
     check("   while an account of this server works as ever", browser(vr="zz_student").get("/api/id").status_code == 200)
     mode("ok")
+
+    from flask import Flask, redirect
+    elsewhere = Flask("elsewhere")
+    elsewhere.add_url_rule("/api/id", view_func=lambda: redirect(f"{address}/yes"), endpoint="id")
+    elsewhere.add_url_rule("/yes", view_func=lambda: {"id": 1, "uid": "ocs_teacher", "name": "Yes", "is_teacher": True}, endpoint="yes")
+    other = make_server("127.0.0.1", 0, elsewhere, threaded=True)
+    address = f"http://127.0.0.1:{other.server_port}"
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    app.extensions["ocs_server"] = ocs_identity.OcsServer(address)
+    r = browser("ocs_ada").get("/api/id", headers=BROWSER)
+    check("OCS redirects to a server that says yes to everybody: it isn't followed (503)", r.status_code == 503, said(r))
+    other.shutdown()
 
     drip = socket.create_server(("127.0.0.1", 0))
 
