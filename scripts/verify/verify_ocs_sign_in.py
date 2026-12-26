@@ -343,6 +343,11 @@ def main():
         r = ada.get("/api/vr/assignments", headers={**BROWSER, **({"Origin": origin} if origin else {})})
         check(f"reading with the cookie from {origin or 'nowhere (a page of the same server sends none)'}: {status}", r.status_code == status, said(r))
 
+    for origin in (None, "null", "https://evil.example", "http://localhost:4500"):
+        given = {**game("ocs_ada"), **({"Origin": origin} if origin else {})}
+        got = [app.test_client().get("/api/vr/profile", headers=given).status_code, app.test_client().post("/api/sessions/start", headers=given, **start).status_code]
+        check(f"the game's token is never held to the Origin rule, reading or saving: {origin or 'no Origin'}", 403 not in got and got[1] == 201, got)
+
     # ---- Accounts and roles aren't changed with an OCS sign-in
     listed = sorted(request for request in permissions.every_request() if permissions.not_with_ocs(*request.split(" ", 1)))
     accounts_only = {"DELETE /api/guest/window", "DELETE /api/user", "DELETE /users/delete/<int:user_id>", "GET /api/user", "POST /api/admin/accounts/<string:uid>/reset-password",
