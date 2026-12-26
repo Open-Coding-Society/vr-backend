@@ -252,8 +252,8 @@ def main():
     asked = []
     with app.app_context():
         user = link_for(person(70, "sam")).user
-        user.ocs_link.made = False  # as if it had been joined, so that it has a password
-        user.set_password(PASSWORD)
+        # Past the rule that it never gets a password, only to have somebody signed in the old way here.
+        db.session.execute(text("UPDATE users SET _password = (SELECT _password FROM users WHERE _uid = 'sam') WHERE id = :i"), {"i": user.id})
         db.session.commit()
     sam_ocs = client_for("sam-ocs")
     names = [name for name in vars(analytics.GitHubUser) if name == "get" or name.startswith("get_")] + ["get_issue_comment_stats"]

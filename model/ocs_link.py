@@ -40,7 +40,7 @@ OcsPerson = namedtuple('OcsPerson', 'id uid name role')
 
 
 class OcsPasswordError(BadRequest):
-    """Somebody tries to give an account that was made for an OCS person a password. A 400 with this text."""
+    """Somebody tries to give the account of an OCS person a password. A 400 with this text."""
     description = 'This person signs in with their OCS account, so their account here has no password to change.'
 
 
@@ -160,11 +160,11 @@ def joined_uids(user):
 
 @event.listens_for(User._password, 'set')
 def _refuse_password(user, _password, _old, _initiator):
-    """An account that was made for somebody from OCS is only theirs through OCS, whichever route wants to change it. One from
-    before that was joined to them keeps working the way it did."""
+    """The account of somebody from OCS is only theirs through OCS, whichever route wants to give it a password. A teacher whose
+    old account was joined keeps theirs, for the pages that only this server has."""
     if has_app_context():
         with db.session.no_autoflush:
-            if user.ocs_link is not None and user.ocs_link.made:
+            if user.ocs_link is not None and (user.ocs_link.made or user._role not in account_types.staff_roles()):
                 raise OcsPasswordError()
 
 

@@ -9,7 +9,7 @@ blocked, and checksums the real dev DB before and after to prove it was never to
 Usage:  python scripts/verify/verify_ocs_join.py        (from the flask repo root)
 Exit:   0 all checks passed, 1 otherwise.
 """
-import hashlib, io, json, logging, os, re, socket, stat, sys, tempfile, warnings
+import hashlib, secrets, io, json, logging, os, re, socket, stat, sys, tempfile, warnings
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 
@@ -262,6 +262,20 @@ def main():
     check("a file from Excel works too", code == 0 and visit(1, "new1") == "Ana", said)
     code, said = join("90,new9,new1", apply=True)
     check("an emptied account can't be joined to anybody", code == 1 and "joined into another" in said, said)
+
+    # ---- Whoever was joined signs in with OCS from then on
+    new_database("password.db", teachers=False)
+    add("boss", "Admin"), add("joe"), add("teach", "Teacher")
+    join("5,joe,joe", "6,teach,teach", apply=True)
+    with app.app_context():
+        for uid, gets_one in (("joe", False), ("teach", True)):
+            try:
+                User.query.filter_by(_uid=uid).first().update({"password": "Aa1!" + secrets.token_urlsafe(9)})
+                got = True
+            except Exception as error:
+                got = getattr(error, "code", None) != 400
+            db.session.rollback()
+            check(f"a joined {'teacher keeps' if gets_one else 'student never gets'} a password of this server", got is gets_one)
 
     # ---- --relink
     new_database("relink.db", teachers=False)

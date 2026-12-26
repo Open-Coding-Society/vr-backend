@@ -293,16 +293,18 @@ def _join(ocs_id, ocs_uid, vr_uid, references, relink, apply, say, copies):
         for kept in OcsJoinedUid.query.filter_by(user_id=before.id):
             kept.user_id = user.id  # it was this person's, so it goes where they go
 
-    if link is None:
-        db.session.add(OcsLink(person, user, made=False))
-    else:
-        link.user_id, link.made, link.uid_taken, link.linked_at = user.id, False, False, training.utcnow()
+    db.session.expire(user, ['ocs_link'])
+    # Before it is linked: from then on a student's account gets no password any more.
     if user._role in account_types.staff_roles():
         say('it is a staff account, so it keeps its password')
     else:
         if apply:
             user.set_password(random_password())
         say('it gets a new random password, and everybody who is signed in with the old one is signed out')
+    if link is None:
+        db.session.add(OcsLink(person, user, made=False))
+    else:
+        link.user_id, link.made, link.uid_taken, link.linked_at = user.id, False, False, training.utcnow()
     db.session.flush()
     db.session.expire_all()
     if emptied is None:
