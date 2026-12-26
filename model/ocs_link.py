@@ -198,25 +198,28 @@ def _make_account(person):
     return link
 
 
-def link_for(person, on_first_visit=None):
+def link_for(person, on_visit=None):
     """This person's link, with an account made for them when they are here for the first time.
 
-    on_first_visit(link) is called before a new account is saved, and what it changes is saved with it. Two first
-    visits at the same moment make one account: the database refuses the second, which then finds the first.
+    on_visit(link) is called on the first visit, and later whenever the link is written: when their role or name changed on
+    OCS, and every few minutes. What it changes is saved with the link. Two first visits at the same moment make one
+    account: the database refuses the second, which then finds the first.
     """
     for attempt in range(1, TRIES + 1):
         try:
             link = OcsLink.of(person)
             if link is None:
                 link = _make_account(person)
-                if on_first_visit is not None:
-                    on_first_visit(link)
+                if on_visit is not None:
+                    on_visit(link)
                 db.session.commit()
                 current_app.logger.info('AUDIT account uid=%r made for ocs_uid=%r (ocs id %d)', link.user.uid, person.uid, person.id)
             elif ((link.role, link.name, link.ocs_uid) != (person.role, person.name, person.uid)
                   or training.utcnow() - link.seen_at > SEEN_EVERY):
                 link.know(person)
                 link.seen_at = training.utcnow()
+                if on_visit is not None:
+                    on_visit(link)
                 db.session.commit()
             return link
         except (IntegrityError, OperationalError, ReservedUidError):

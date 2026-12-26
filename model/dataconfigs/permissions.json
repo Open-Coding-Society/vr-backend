@@ -374,8 +374,12 @@
       "PUT /api/vr/classes/<int:class_id>",
       "POST /api/vr/classes/<int:class_id>/assignments",
       "POST /api/vr/classes/<int:class_id>/learners",
-      "DELETE /api/vr/classes/<int:class_id>/learners/<string:uid>",
+      "DELETE /api/vr/classes/<int:class_id>/learners/<path:uid>",
+      "PUT /api/vr/classes/<int:class_id>/learners/<path:uid>",
+      "DELETE /api/vr/classes/<int:class_id>/open_places/<int:place_id>",
       "GET /api/vr/classes/<int:class_id>/results",
+      "POST /api/vr/classes/<int:class_id>/teachers",
+      "DELETE /api/vr/classes/<int:class_id>/teachers/<path:uid>",
       "PUT /update_user/<string:uid>"
     ],
     "Teacher": [
@@ -433,8 +437,12 @@
       "PUT /api/vr/classes/<int:class_id>",
       "POST /api/vr/classes/<int:class_id>/assignments",
       "POST /api/vr/classes/<int:class_id>/learners",
-      "DELETE /api/vr/classes/<int:class_id>/learners/<string:uid>",
-      "GET /api/vr/classes/<int:class_id>/results"
+      "DELETE /api/vr/classes/<int:class_id>/learners/<path:uid>",
+      "PUT /api/vr/classes/<int:class_id>/learners/<path:uid>",
+      "DELETE /api/vr/classes/<int:class_id>/open_places/<int:place_id>",
+      "GET /api/vr/classes/<int:class_id>/results",
+      "POST /api/vr/classes/<int:class_id>/teachers",
+      "DELETE /api/vr/classes/<int:class_id>/teachers/<path:uid>"
     ]
   }
 }

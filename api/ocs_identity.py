@@ -41,6 +41,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from __init__ import db
 from model import account_types, permissions
 from model.ocs_link import OCS_ID_MAX, TEXT_MAX, OcsPerson, joined_uids, link_for, uid_key
+from model.vr_class_people import claim_open_places
 
 DEFAULT_ADDRESS = "https://flask.opencodingsociety.com"
 OCS_COOKIE = "jwt_python_flask"  # what OCS calls its login cookie. This server's own has another name
@@ -222,7 +223,7 @@ def identify():
         answer = current_app.extensions["ocs_server"].person(token)
         uid = _plain(answer["uid"], TEXT_MAX)
         person = OcsPerson(answer["id"], uid, _plain(answer["name"], TEXT_MAX) or uid, _role(answer))
-        link = link_for(person)
+        link = link_for(person, claim_open_places)
     except Refused as refused:
         return None, refused.answer
     except SQLAlchemyError as error:

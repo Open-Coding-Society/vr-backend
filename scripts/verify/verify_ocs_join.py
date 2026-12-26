@@ -83,9 +83,8 @@ def main():
             db.session.remove()
             db.engines[None] = engine
             db.create_all()
-            db.session.execute(text("DROP TABLE IF EXISTS vr_class_teachers"))
-            if teachers:  # as the branch with more than one teacher makes it
-                db.session.execute(text("CREATE TABLE vr_class_teachers (class_id INTEGER NOT NULL REFERENCES vr_classes(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (class_id, user_id))"))
+            if not teachers:  # a database from before classes could have more than one
+                db.session.execute(text("DROP TABLE vr_class_teachers"))
             db.session.commit()
 
     def rows(sql, **values):
@@ -163,7 +162,7 @@ def main():
     with app.app_context():
         ids = {user.uid: user.id for user in User.query}
         for class_id, uid in ((5, "ana"), (5, "Ana-ocs"), (4, "Ana-ocs"), (3, "ana"), (2, "Ana-ocs"), (1, "ben")):
-            db.session.execute(text("INSERT INTO vr_class_teachers VALUES (:c, :u)"), {"c": class_id, "u": ids[uid]})
+            db.session.execute(text("INSERT INTO vr_class_teachers (class_id, user_id, added_at) VALUES (:c, :u, '2026-01-01 00:00:00')"), {"c": class_id, "u": ids[uid]})
         db.session.commit()
     old_save, new_save = save("ana", 3, {"a": result(90, 1), "b": result(40, 2)}), save("Ana-ocs", 9, {"b": result(70, 8), "c": result(50, 8)})
     give_save("ana", old_save, 20)
