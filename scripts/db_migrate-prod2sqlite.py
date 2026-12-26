@@ -66,6 +66,8 @@ EXPORT_ENDPOINTS = {
     'route_searches':         '/api/export/route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items':         '/api/export/resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles':            '/api/export/vr_profiles',  # This code was generated using Claude (Anthropic).
+    'ocs_links':              '/api/export/ocs_links',
+    'ocs_joined_uids':        '/api/export/ocs_joined_uids',
     'vr_classes':             '/api/export/vr_classes',
     'vr_assignments':         '/api/export/vr_assignments',
     'presence':               '/api/export/presence',  # one bundle, see model/presence_backup.py
@@ -80,6 +82,8 @@ PAGINATED_TYPES = {
     'route_searches',  # This code was generated using Claude (Anthropic).
     'resource_items',  # This code was generated using Claude (Anthropic).
     'vr_profiles',  # This code was generated using Claude (Anthropic).
+    'ocs_links',
+    'ocs_joined_uids',
     'vr_classes',
     'vr_assignments',
 }
@@ -849,8 +853,8 @@ def load_vr_profiles(profiles_data):
     print(f"  Loaded {stats['imported']} VR profiles.")
 
 
-def load_vr_classwork(rows, importer, what):
-    """OCS VR classes, or their assignments; one already in the database is skipped."""
+def load_with(rows, importer, what):
+    """Load rows with their model's importer; one already in the database is skipped."""
     stats = importer(rows)
     for err in stats['errors'][:3]:
         print(f"  Error loading {what}: {err}")
@@ -861,12 +865,22 @@ def load_vr_classwork(rows, importer, what):
 
 def load_vr_classes(classes_data):
     from model.vr_assignment import import_classes
-    load_vr_classwork(classes_data, import_classes, 'VR classes')
+    load_with(classes_data, import_classes, 'VR classes')
 
 
 def load_vr_assignments(assignments_data):
     from model.vr_assignment import import_assignments
-    load_vr_classwork(assignments_data, import_assignments, 'VR assignments')
+    load_with(assignments_data, import_assignments, 'VR assignments')
+
+
+def load_ocs_links(links_data):
+    from model.ocs_link import import_links
+    load_with(links_data, import_links, 'OCS links')
+
+
+def load_ocs_joined_uids(uids_data):
+    from model.ocs_link import import_joined_uids
+    load_with(uids_data, import_joined_uids, 'joined user IDs')
 
 
 # This code was generated using Claude (Anthropic).
@@ -929,6 +943,8 @@ def load_all(all_data):
         ('resource_items', lambda: load_resource_items(all_data.get('resource_items', []))),
         # This code was generated using Claude (Anthropic).
         ('vr_profiles', lambda: load_vr_profiles(all_data.get('vr_profiles', []))),
+        ('ocs_links', lambda: load_ocs_links(all_data.get('ocs_links', []))),
+        ('ocs_joined_uids', lambda: load_ocs_joined_uids(all_data.get('ocs_joined_uids', []))),  # after ocs_links
         ('vr_classes', lambda: load_vr_classes(all_data.get('vr_classes', []))),
         ('vr_assignments', lambda: load_vr_assignments(all_data.get('vr_assignments', []))),
         ('presence',      lambda: load_presence(all_data.get('presence', {}))),
@@ -1084,7 +1100,8 @@ def verify_pull(cookies, prod_seed_users):
         return False
 
     with app.app_context():
-        local = local_counts()
+        from model.ocs_link import link_counts
+        local = {**local_counts(), **link_counts()}
 
     # filter_default_data() dropped production's seed users and initUsers()
     # recreated them locally, so that many users are legitimately "missing".
