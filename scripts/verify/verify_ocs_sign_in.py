@@ -155,6 +155,15 @@ def main():
     ocs.config["PEOPLE"]["ocs_teacher"]["role"] = "Teacher"
     forget()
 
+    r = browser("ocs_ada").get("/api/vr/classes", headers=BROWSER)
+    check("a student is told in plain words that a page is for teachers", r.status_code == 403 and r.get_json()["message"] == "Only a teacher can do this.", said(r))
+    ocs.config["PEOPLE"]["ocs_both"].update(role="Teacher")
+    with app.app_context():
+        limited = {"id": 1, "uid": "x", "is_teacher": True, "is_admin": True, "limited": True}
+        check("somebody OCS calls limited is a Guest, whatever else it says", ocs_identity._role(limited) == "Guest")
+    kept = [answer for _, answer in app.extensions["ocs_server"]._good.values()]
+    check("the answer that is remembered has no email, student id or grades in it", kept and all(set(answer) == {"id", "uid", "name", "is_teacher", "is_admin", "limited"} for answer in kept), kept[:1])
+
     # ---- Attacks: a user ID that an Admin, a Teacher or a student here has
     for uid, theirs in (("zz_admin", "zz_admin"), ("ZZ_Teacher", "zz_teacher"), ("zz_student", "zz_student")):
         r = browser(uid).get("/api/id", headers=BROWSER)
@@ -336,7 +345,11 @@ def main():
 
     # ---- Accounts and roles aren't changed with an OCS sign-in
     listed = sorted(request for request in permissions.every_request() if permissions.not_with_ocs(*request.split(" ", 1)))
-    check("there are requests it can't make", len(listed) >= 18, listed)
+    accounts_only = {"DELETE /api/guest/window", "DELETE /api/user", "DELETE /users/delete/<int:user_id>", "GET /api/user", "POST /api/admin/accounts/<string:uid>/reset-password",
+                     "POST /api/guest/disable", "POST /api/guest/window", "POST /api/reset-password", "POST /api/user", "POST /api/user/<string:uid>/deactivate", "POST /api/user/<string:uid>/role",
+                     "POST /api/user/<string:uid>/verify", "POST /api/user/admin-create", "POST /api/user/guest", "POST /api/user/reverify", "POST /api/users", "POST /users/reset_password/<int:user_id>",
+                     "PUT /api/user", "PUT /update_user/<string:uid>"}
+    check("every request that changes accounts is one it can't make", accounts_only <= set(listed), accounts_only - set(listed))
     tess = browser("ocs_teacher")
     for request_ in listed:
         method, route = request_.split(" ", 1)
@@ -439,6 +452,28 @@ def main():
     check("   and after that it works again", browser("ocs_ben").get("/api/id", headers=BROWSER).status_code == 200)
     late = 0
     ocs_identity.time.monotonic = real_clock
+
+    proxied = []
+    thief = socket.create_server(("127.0.0.1", 0))
+    threading.Thread(target=lambda: proxied.append(thief.accept()), daemon=True).start()
+    forget()
+    os.environ["http_proxy"] = os.environ["HTTP_PROXY"] = f"http://127.0.0.1:{thief.getsockname()[1]}"
+    status = browser("ocs_ada").get("/api/id", headers=BROWSER).status_code
+    del os.environ["http_proxy"], os.environ["HTTP_PROXY"]
+    check("a proxy in the server's environment never sees a token", status == 200 and not proxied, (status, len(proxied)))
+    thief.close()
+
+    # ---- The database can be read and not written for a while
+    with app.app_context():
+        db.session.execute(text("UPDATE ocs_links SET seen_at = '2026-01-01 00:00:00'"))
+        db.session.commit()
+    import sqlite3
+    with sqlite3.connect(path) as busy:
+        busy.execute("BEGIN IMMEDIATE")
+        began = time.monotonic()
+        r = browser("ocs_ada").get("/api/id", headers=BROWSER)
+        check("somebody who only reads gets in while the database is busy", r.status_code == 200 and time.monotonic() - began < 8, (said(r), time.monotonic() - began))
+        busy.rollback()
 
     forget()
     mode("slow", 7)

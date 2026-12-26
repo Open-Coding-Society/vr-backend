@@ -85,6 +85,7 @@ def main():
             db.create_all()
             if not teachers:  # a database from before classes could have more than one
                 db.session.execute(text("DROP TABLE vr_class_teachers"))
+                db.session.execute(text("DROP TRIGGER IF EXISTS vr_class_teachers_gone"))
             db.session.commit()
 
     def rows(sql, **values):
@@ -332,6 +333,19 @@ def main():
               and ("can't be read, so nothing came from it" in said) == ("way around" in label or "can't be read" in label), said)
         if old is not None and new is not None:
             check("  and a copy of both is there, and the time is new", len(set(os.listdir(ocs_accounts.BACKUP_DIR)) - copies) == 2 and when > datetime(2026, 12, 9, 10), when)
+
+    # ---- A reset on one of the two never takes away what was played on the other
+    story = lambda mission, day: {"pc": {"current": mission, "completed": [mission], "results": {mission: result(70, day)}}}
+    for label, old_reset, new_reset in (("the new account", None, 9), ("the old account", 9, None), ("both", 5, 9)):
+        new_database(f"reset-{label[4:7].strip()}.db", teachers=False)
+        add("boss", "Admin"), add("fay"), visit(8, "fay")
+        at = lambda day: {} if day is None else {"reset_at": {mode: f"2026-12-{day:02d}T09:00:00.000Z" for mode in ("free_play", "story")}}
+        give_save("fay", save("fay", 7, {"a": result(95, 6)}, story=story("s1", 6), activity={"seen": ["finale_a"]}, **at(old_reset)), 7)
+        give_save("fay-ocs", save("fay-ocs", 9, {"b": result(60, 8)}, story=story("s2", 8), **at(new_reset)), 9)
+        join("8,fay,fay", apply=True)
+        data, _ = saved("fay")
+        check(f"a reset on {label} takes away nothing of the other", set(data["free_play"]) == {"a", "b"} and set(data["story"]["pc"]["results"]) == {"s1", "s2"}
+              and set(data["story"]["pc"]["completed"]) == {"s1", "s2"} and data["activity"]["seen"] == ["finale_a"], data)
 
     # ---- When something breaks halfway
     new_database("broken.db", teachers=False)

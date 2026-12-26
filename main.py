@@ -1,3 +1,4 @@
+import logging
 # imports from flask
 from urllib.parse import urljoin, urlparse
 from flask import abort, redirect, render_template, request, send_from_directory, url_for, jsonify, current_app, g # import render_template from "public" flask libraries
@@ -168,6 +169,9 @@ def load_user(user_id):
     if user.expired():
         return None  # an account with a lifetime (a guest) has no session once it has passed
     return user
+
+# So that the AUDIT lines, who changed what, are in the log of the real server too
+app.logger.setLevel(logging.INFO)
 
 # A request with an OCS account is that person's and nobody else's (see api/ocs_identity.py)
 ocs_identity.init_app(app)

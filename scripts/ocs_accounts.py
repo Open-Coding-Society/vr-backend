@@ -190,6 +190,10 @@ def _join_saves(old, new, apply, say, copies):
         for profile in (kept, other):
             _keep_copy(profile, copies)
     kept_save, other_save = _save_of(kept), _save_of(other)
+    if kept_save and other_save:
+        # The merge takes a reset for one that the other save hasn't heard of yet. These were two accounts, where a reset on
+        # one says nothing about the other. With the same resets in both, nothing is taken away.
+        other_save = {**other_save, 'reset_at': kept_save.get('reset_at')}
     now = training.utcnow()
     try:
         merged = vr_profile_merge.merge(kept_save, other_save, now)

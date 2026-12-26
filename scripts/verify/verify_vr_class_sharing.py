@@ -261,15 +261,13 @@ def main():
     before = body_of(owner.get(url))
     good = {"uid": "fine", "name": "Fine"}
     for label, body in (("missing", {}), ("empty", {"ocs_people": []}), ("text", {"ocs_people": "zz_ada"}), ("a list of text", {"ocs_people": ["zz_ada"]}),
-                        ("without a uid", {"ocs_people": [good, {"name": "x"}]}), ("with a uid that is a number", {"ocs_people": [good, {"uid": 5, "name": "x"}]}),
                         ("101 long", {"ocs_people": [{"uid": f"u{n}", "name": "x"} for n in range(101)]}),
                         ("101 together with uids", {"uids": [f"v{n}" for n in range(50)], "ocs_people": [{"uid": f"u{n}", "name": "x"} for n in range(51)]})):
         r = owner.post(f"{url}/learners", json=body)
         check(f"ocs_people that are {label}: 400", r.status_code == 400 and bool(r.get_json().get("message")), said(r))
-    bad = [{"uid": "  ", "name": "x"}, {"uid": "a\ud800", "name": "x"}, {"uid": "a" * 256, "name": "x"}, {"uid": "a\u0000", "name": "x"}, {"uid": "b1", "name": " "}, {"uid": "b2"},
-           {"uid": "b3", "name": "a" * 256}, {"uid": "b4", "name": "x\ud800"}, {"uid": "b5", "name": 5}, {"uid": "\u200b", "name": "x"}]
+    bad = [{"uid": "  ", "name": "x"}, {"uid": "a\ud800", "name": "x"}, {"uid": "a" * 256, "name": "x"}, {"uid": "a\u0000", "name": "x"}, {"uid": "\u200b", "name": "x"}, {"name": "x"}, {"uid": 5, "name": "x"}, {"uid": ["x"], "name": "x"}]
     r = owner.post(f"{url}/learners", json={"ocs_people": bad})
-    check("a uid or name that is empty, too long or no plain text is refused with a reason", r.status_code == 200 and len(body_of(r)["refused"]) == len(bad)
+    check("a uid that is missing, empty, too long or no plain text is refused with a reason", r.status_code == 200 and len(body_of(r)["refused"]) == len(bad)
           and all(line["reason"] for line in body_of(r)["refused"]) and body_of(r).get("open") == [], said(r))
     check("none of those changed the class", body_of(owner.get(url)) == before)
     most = vr_assignment.LEARNERS_MAX
@@ -367,6 +365,31 @@ def main():
     check("a student who came with a teacher's user ID later isn't added in his place", r.status_code == 200 and "Mr P" in [t["name"] for t in body_of(r)["teachers"]], said(r))
     owner.delete(f"{url}/teachers/Mr.P")
     owner.delete(f"{url}/learners/Lia")
+
+    r = owner.post(f"{url}/learners", json={"ocs_people": [{"uid": None, "name": "Nobody"}, {"uid": "no.name"}, {"uid": "Lia"}]})
+    check("a person from the group without a user ID is refused alone, and one without a name goes by their user ID", r.status_code == 200 and body_of(r).get("open") == ["no.name"]
+          and body_of(r).get("added") == ["Lia"] and [line["uid"] for line in body_of(r)["refused"]] == [None]
+          and "no.name" in [p["name"] for p in body_of(owner.get(url))["class"]["open_places"]], said(r))
+    owner.delete(f"{url}/learners/Lia")
+    with app.app_context():  # an old VR guest account that was joined to a student
+        guest = User(name="Old Guest", uid="zz_oldguest", password=PASSWORD, role="Guest").create().activate()
+        db.session.add(OcsLink(OcsPerson(65, "og", "Og", "User"), guest, made=False))
+        db.session.commit()
+        db.session.execute(text("UPDATE users SET last_verified = '2026-01-01 00:00:00' WHERE _uid = 'zz_oldguest'"))
+        db.session.commit()
+    r = owner.post(f"{url}/learners", json={"ocs_people": [{"uid": "og", "name": "Og"}]})
+    check("whether somebody is a guest is for OCS to say, once their old account is joined", body_of(r).get("added") == ["og"], said(r))
+    owner.delete(f"{url}/learners/zz_oldguest")
+    with app.app_context():
+        db.session.execute(text("UPDATE vr_classes SET owner_id = NULL WHERE id = :i"), {"i": room})
+        db.session.execute(text("INSERT INTO vr_class_teachers (class_id, user_id, added_at) SELECT :i, id, '2026-01-01 00:00:00' FROM users WHERE _uid = 'zz_other'"), {"i": room})
+        db.session.commit()
+    r = other.delete(url)
+    check("a co-teacher of a class without an owner is told that only an Admin can delete it", r.status_code == 403 and "no owner" in body_of(r)["message"], said(r))
+    with app.app_context():
+        db.session.execute(text("UPDATE vr_classes SET owner_id = (SELECT id FROM users WHERE _uid = 'zz_owner') WHERE id = :i"), {"i": room})
+        db.session.execute(text("DELETE FROM vr_class_teachers WHERE class_id = :i AND user_id = (SELECT id FROM users WHERE _uid = 'zz_other')"), {"i": room})
+        db.session.commit()
 
     # ---- Confirming somebody new
     who = f"{url}/learners/ZZ_Dee-ocs"
@@ -506,6 +529,7 @@ def main():
     with app.app_context():
         for table in ("vr_class_teachers", "vr_class_open_places"):
             db.session.execute(text(f"DROP TABLE {table}"))
+            db.session.execute(text(f"DROP TRIGGER IF EXISTS {table}_gone"))
         for table, column in (("vr_classes", "ocs_group_id"), ("vr_classes", "ocs_group_name"), ("vr_class_learners", "is_new")):
             db.session.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
         db.session.commit()

@@ -21,7 +21,7 @@ from collections import namedtuple
 from datetime import timedelta
 
 from flask import current_app, has_app_context
-from sqlalchemy import event
+from sqlalchemy import DDL, event
 from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.exceptions import BadRequest
 
@@ -147,6 +147,19 @@ class OcsJoinedUid(db.Model):
         return hashlib.sha256(uid_key(uid).encode()).hexdigest()
 
 
+def when_an_account_goes(table, name, change):
+    """Makes SQLite itself do this change to the table when an account is deleted. The models do it too, but the version before
+    this one doesn't know the table, and SQLite gives the number of a deleted account to the next one. So without this, going back
+    to that version for a while could leave somebody's link with a stranger's account. MySQL refuses such a delete."""
+    trigger = f'CREATE TRIGGER IF NOT EXISTS {name} AFTER DELETE ON users BEGIN {change}; END'
+    event.listen(table, 'after_create', DDL(trigger).execute_if(dialect='sqlite'))
+    event.listen(table, 'before_drop', DDL(f'DROP TRIGGER IF EXISTS {name}').execute_if(dialect='sqlite'))
+
+
+when_an_account_goes(OcsLink.__table__, 'ocs_links_gone', 'DELETE FROM ocs_links WHERE user_id = OLD.id')
+when_an_account_goes(OcsJoinedUid.__table__, 'ocs_joined_uids_gone', 'UPDATE ocs_joined_uids SET user_id = NULL WHERE user_id = OLD.id')
+
+
 def is_kept(uid):
     """True when this user ID was joined into an account, so no new account may have it."""
     with db.session.no_autoflush:
@@ -239,6 +252,10 @@ def link_for(person, on_visit=None):
     for attempt in range(1, TRIES + 1):
         try:
             link = OcsLink.of(person)
+            if link is not None and link.user is None:  # the account is gone, and the link was left behind
+                db.session.delete(link)
+                db.session.flush()
+                link = None
             if link is None:
                 link = _make_account(person)
                 if on_visit is not None:
@@ -253,8 +270,11 @@ def link_for(person, on_visit=None):
                     on_visit(link)
                 db.session.commit()
             return link
-        except (IntegrityError, OperationalError, ReservedUidError):
+        except (IntegrityError, OperationalError, ReservedUidError) as error:
             db.session.rollback()
+            link = OcsLink.of(person) if isinstance(error, OperationalError) else None
+            if link is not None and link.user is not None and link.role == person.role:
+                return link  # nothing but the time of this visit isn't saved, which can wait until the database has time
             if attempt == TRIES:
                 raise
 

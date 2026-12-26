@@ -59,6 +59,7 @@ DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/open_places/
 Accept: application/json
 
 ### 4e. Confirm a learner who took an open place (expect 200 with "new": false)
+# @prompt learner The learner's user ID here
 PUT {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/learners/{{learner}}
 Content-Type: application/json
 Accept: application/json
@@ -78,6 +79,7 @@ Accept: application/json
 }
 
 ### 4g. Take them out again (expect 200)
+# @prompt teacher The other teacher's OCS user ID
 DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/teachers/{{teacher}}
 Accept: application/json
 

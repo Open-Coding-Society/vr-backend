@@ -18,6 +18,7 @@ Manual requests are in api/admin_panel.http; scripts/verify/verify_admin_panel.p
 """
 from flask import Blueprint, current_app, g, request
 from flask_restful import Api, Resource
+from sqlalchemy.orm import joinedload
 
 from api import ocs_identity
 from api.authorize import token_required
@@ -76,7 +77,8 @@ class AdminPanelAPI:
         @token_required()
         def get(self):
             actor = g.current_user
-            accounts = User.query.order_by(User.id).all() if actor.is_staff() else [actor]
+            query = User.query.options(joinedload(User.ocs_link)).order_by(User.id)
+            accounts = query.all() if actor.is_staff() else [actor]
             if ocs_identity.opted_in():
                 uids = ocs_link.ocs_uids(account.id for account in accounts)
                 return {'accounts': [picker_row(account, uids.get(account.id)) for account in accounts],

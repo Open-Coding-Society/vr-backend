@@ -109,7 +109,8 @@ def _owns(vr_class):
 def _need_owner(vr_class, what):
     # A co-teacher sees the class, so this needn't look like a class that doesn't exist.
     if not _owns(vr_class):
-        raise VRClassError(f"Only the class's owner or an Admin can {what}", 403)
+        who = "Only the class's owner or an Admin can" if vr_class.owner_id else 'This class has no owner any more, so only an Admin can'
+        raise VRClassError(f'{who} {what}', 403)
 
 
 def _log_added(what, vr_class):
@@ -194,11 +195,12 @@ def _read_additions(body):
     people = body.get('ocs_people')
     uids = [] if people and not body.get('uids') else _read_uids(body.get('uids'), 'uids', UIDS_MAX)
     people = [] if people is None else people
-    if not isinstance(people, list) or not all(isinstance(person, dict) and isinstance(person.get('uid'), str) for person in people):
+    if not isinstance(people, list) or not all(isinstance(person, dict) for person in people):
         raise VRClassError('ocs_people must be a list of {uid, name}')
     once = {}
     for person in people:
-        once.setdefault(uid_key(person['uid']), person)
+        uid = person.get('uid')
+        once.setdefault(uid_key(uid) if isinstance(uid, str) else repr(uid), person)
     if len(uids) + len(once) > UIDS_MAX:
         raise VRClassError(f'At most {UIDS_MAX} people can be added at once')
     return uids, list(once.values())
@@ -329,7 +331,8 @@ class VRClassAPI:
             # By uid here too: some databases match text without looking at its case.
             accounts = {user.uid: user for user in User.query.options(joinedload(User.ocs_link))
                         .filter(User._uid.in_([uid for uid in uids if is_plain(uid)]))}
-            people = [(person['uid'], read_ocs_uid(person['uid']), read_name(person.get('name'))) for person in people]
+            # Somebody without a usable name goes by their user ID, until OCS says who they are.
+            people = [(person.get('uid'), read_ocs_uid(person.get('uid')), read_name(person.get('name'))) for person in people]
             linked = last_seen_users([ocs_uid for _, ocs_uid, _ in people if ocs_uid])
             full = f'The class is full ({vr_assignment.LEARNERS_MAX} learners).'
             answer, added = {'added': [], 'already': [], 'refused': [], 'open': []}, []
@@ -358,8 +361,8 @@ class VRClassAPI:
                 else:
                     refuse(uid, 'No account has this user id.')
             for uid, ocs_uid, name in people:
-                if ocs_uid is None or name is None:
-                    refuse(uid, "This user ID or name can't be used.")
+                if ocs_uid is None:
+                    refuse(uid if isinstance(uid, str) else None, "This user ID can't be used.")
                 elif uid_key(ocs_uid) in linked:
                     # When several people have used the user ID, a teacher has to say whether this is the right one.
                     add(uid, *linked[uid_key(ocs_uid)])
@@ -369,7 +372,7 @@ class VRClassAPI:
                     refuse(uid, full)
                 else:
                     # Nothing is said about an account here with this user ID: it may be somebody else's.
-                    vr_class.open_places.append(VRClassOpenPlace(ocs_uid, name, g.current_user.id))
+                    vr_class.open_places.append(VRClassOpenPlace(ocs_uid, name or ocs_uid, g.current_user.id))
                     answer['open'].append(uid)
                     added.append(f'open place for ocs_uid={ocs_uid!r}')
             db.session.commit()

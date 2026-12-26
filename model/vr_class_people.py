@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from __init__ import db
 from model import account_types, training
-from model.ocs_link import TEXT_MAX, OcsLink, is_staff, uid_key
+from model.ocs_link import TEXT_MAX, OcsLink, is_staff, uid_key, when_an_account_goes
 from model.user import User
 
 
@@ -106,6 +106,11 @@ class VRClassOpenPlace(db.Model):
         return {'id': self.id, 'ocs_uid': self.ocs_uid, 'name': self.name, 'added_at': training.iso(self.added_at)}
 
 
+when_an_account_goes(VRClassTeacher.__table__, 'vr_class_teachers_gone', 'DELETE FROM vr_class_teachers WHERE user_id = OLD.id; '
+                     'UPDATE vr_class_teachers SET added_by = NULL WHERE added_by = OLD.id')
+when_an_account_goes(VRClassOpenPlace.__table__, 'vr_class_open_places_gone', 'UPDATE vr_class_open_places SET added_by = NULL WHERE added_by = OLD.id')
+
+
 def last_seen_users(ocs_uids):
     """{uid_key: (account, whether several people have used the user ID)} for those of these OCS user IDs that somebody
     here is linked to, as OcsLink.last_seen says."""
@@ -117,13 +122,14 @@ def last_seen_users(ocs_uids):
 
 
 def can_learn(user):
-    """None when this account can be given assignments, else why not. What OCS said on their last visit counts too."""
-    guests = account_types.guest_roles()
+    """None when this account can be given assignments, else why not. Whether somebody from OCS is a guest, and until when, is
+    for OCS to say."""
+    link = user.ocs_link
     if is_staff(user):
         return 'This is a teacher or admin account.'
-    if user.role in guests or (user.ocs_link is not None and user.ocs_link.role in guests):
+    if (link.role if link else user.role) in account_types.guest_roles():
         return "A guest account can't save scores."
-    if not user.active or user.expired():
+    if not user.active or (link is None and user.expired()):
         return 'This account is not active.'
     return None
 

@@ -173,7 +173,7 @@ class TrainingAPI:
                 learner = User.query.filter_by(_uid=uid).first()
                 # The same answer for both, so that a teacher can't find out which accounts there are.
                 if learner is None or not (user.is_admin() or teaches(user, learner)):
-                    return {'message': 'No learner with that id' + ('' if user.is_admin() else ' in your classes')}, 404
+                    return {'message': f'No learner with the id {uid}' if user.is_admin() else 'No learner with that id in your classes'}, 404
             return training.progress(learner), 200
 
     api.add_resource(_Start, '/sessions/start')

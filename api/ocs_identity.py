@@ -58,6 +58,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _TOKEN_MAX = 4096
 
 CANT_CHECK = "OCS sign-in can't be checked right now. Try again in a minute."
+CANT_SAVE = "OCS VR is too busy right now. Try again in a minute."
 NOT_SIGNED_IN = "You aren't signed in to OCS."
 
 
@@ -244,7 +245,7 @@ def identify():
     except SQLAlchemyError as error:
         db.session.rollback()
         current_app.logger.error("OCS sign-in: the account can't be read or made (%s)", type(error).__name__)
-        return None, Refused(503, CANT_CHECK).answer
+        return None, Refused(503, CANT_SAVE).answer
     link.user.ocs_role = person.role  # for this request only: _forget takes it away
     return link.user, None
 
@@ -263,6 +264,11 @@ def _is_for_somebody_else():
     except UnicodeDecodeError:
         return True
     return expected != request.identified_caller[0].uid
+
+
+def for_teachers_only():
+    """The 403 answer for somebody who isn't a teacher on OCS."""
+    return Refused(403, "Only a teacher can do this.").answer
 
 
 def _origin_is_ours(origin):
