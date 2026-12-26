@@ -16,6 +16,7 @@ same user ID doesn't show that it is the same person. The new account gets that 
 """
 import hashlib
 import secrets
+import time
 import unicodedata
 from collections import namedtuple
 from datetime import timedelta
@@ -33,6 +34,7 @@ TEXT_MAX = 255        # users._uid and users._name
 UID_MAX = 200         # leaves room for the ending a taken user ID gets
 OCS_ID_MAX = 2 ** 31 - 1
 TRIES = 6             # when somebody else's change came in between
+BUSY_SECONDS = 4      # after this long it isn't tried again: a locked database keeps every try waiting, and a thread with it
 SEEN_EVERY = timedelta(minutes=5)  # how exact seen_at is, so that a busy person isn't a write for every request
 
 # Who the OCS server says somebody is. role is the one they have here: Teacher, User or Guest, and never Admin.
@@ -249,6 +251,7 @@ def link_for(person, on_visit=None):
     OCS, and every few minutes. What it changes is saved with the link. Two first visits at the same moment make one
     account: the database refuses the second, which then finds the first.
     """
+    began = time.monotonic()
     for attempt in range(1, TRIES + 1):
         try:
             link = OcsLink.of(person)
@@ -275,7 +278,7 @@ def link_for(person, on_visit=None):
             link = OcsLink.of(person) if isinstance(error, OperationalError) else None
             if link is not None and link.user is not None and link.role == person.role:
                 return link  # nothing but the time of this visit isn't saved, which can wait until the database has time
-            if attempt == TRIES:
+            if attempt == TRIES or time.monotonic() - began > BUSY_SECONDS:
                 raise
 
 

@@ -478,7 +478,13 @@ def main():
         began = time.monotonic()
         r = browser("ocs_ada").get("/api/id", headers=BROWSER)
         check("somebody who only reads gets in while the database is busy", r.status_code == 200 and time.monotonic() - began < 8, (said(r), time.monotonic() - began))
+        ocs.config["PEOPLE"]["ocs_first"] = ocs_stand_in.person(141, "ocs_first", "First Visit")
+        began = time.monotonic()
+        r = browser("ocs_first").get("/api/id", headers=BROWSER)
+        took = time.monotonic() - began
+        check("somebody who is here for the first time is told soon that it's busy, and doesn't hold a thread for long", r.status_code == 503 and "busy" in r.get_json()["message"] and took < 9, (said(r), took))
         busy.rollback()
+    check("   and gets in afterwards", browser("ocs_first").get("/api/id", headers=BROWSER).status_code == 200)
 
     forget()
     mode("slow", 7)

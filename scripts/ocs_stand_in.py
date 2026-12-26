@@ -68,9 +68,12 @@ PEOPLE = (
     # Somebody whose old VR account was joined to their OCS one. --with-backend sets that up: her VR user ID is ana, and the
     # account made for her on her first visit, ana-ocs, went into it.
     person(113, "ana", "Ana Joined"),
+    # A teacher on OCS whose user ID an old VR account has: "mr_old-ocs" on OCS VR
+    person(114, "mr_old", "Milo Oldacre", "Teacher"),
 )
 # The accounts --with-backend starts with: (uid, name, role)
-VR_ACCOUNTS = (("admin", "VR Admin", "Admin"), ("teacher", "VR Teacher", "Teacher"), ("user", "VR Student", "User"))
+VR_ACCOUNTS = (("admin", "VR Admin", "Admin"), ("teacher", "VR Teacher", "Teacher"), ("user", "VR Student", "User"),
+               ("mr_old", "VR Old Teacher", "Teacher"))
 
 
 def create_app(people=PEOPLE):
