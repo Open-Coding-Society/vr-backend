@@ -7,6 +7,27 @@
     "Teacher",
     "Admin"
   ],
+  "not_with_ocs": [
+    "DELETE /api/guest/window",
+    "DELETE /api/user",
+    "DELETE /users/delete/<int:user_id>",
+    "GET /api/user",
+    "POST /api/admin/accounts/<string:uid>/reset-password",
+    "POST /api/guest/disable",
+    "POST /api/guest/window",
+    "POST /api/reset-password",
+    "POST /api/user",
+    "POST /api/user/<string:uid>/deactivate",
+    "POST /api/user/<string:uid>/role",
+    "POST /api/user/<string:uid>/verify",
+    "POST /api/user/admin-create",
+    "POST /api/user/guest",
+    "POST /api/user/reverify",
+    "POST /api/users",
+    "POST /users/reset_password/<int:user_id>",
+    "PUT /api/user",
+    "PUT /update_user/<string:uid>"
+  ],
   "public": [
     "GET /",
     "POST /api/authenticate",

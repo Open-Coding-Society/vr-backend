@@ -46,6 +46,8 @@ signup names no type, or one that is not listed. essential_roles are the roles o
 one active account must always remain. admin_role is the one role that can do everything, and the
 only one that can make another account the same. staff_roles are the roles that manage accounts:
 they see the staff controls in the Account Administration screen.
+ocs_roles is the role somebody has here who signs in with their OCS account (api/ocs_identity.py): a teacher or admin there,
+a limited account (a guest) there, and everybody else. None of them can be the admin_role.
 """
 import json
 import os
@@ -62,6 +64,14 @@ def _check(data):
             raise ValueError(f"account_types.json: {key} is missing")
     if data["admin_role"] not in data["staff_roles"]:
         raise ValueError("account_types.json: admin_role must be one of the staff_roles")
+    ocs_roles = data.get("ocs_roles")
+    if not isinstance(ocs_roles, dict) or set(ocs_roles) != {"teacher", "limited", "other"}:
+        raise ValueError("account_types.json: ocs_roles must give a role for teacher, limited and other")
+    known = set(data["staff_roles"]) | {t["role"] for t in data["account_types"].values()}
+    if data["admin_role"] in ocs_roles.values() or not set(ocs_roles.values()) <= known:
+        raise ValueError("account_types.json: ocs_roles must be known roles, and never the admin_role")
+    if ocs_roles["other"] in data["staff_roles"] or ocs_roles["limited"] in data["staff_roles"]:
+        raise ValueError("account_types.json: only the teacher in ocs_roles can be a staff role")
     roles = [t["role"] for t in data["account_types"].values()]
     if len(set(roles)) != len(roles):
         raise ValueError("account_types.json: every account type needs its own role")
@@ -130,6 +140,15 @@ def google_domains(role):
     """The email domains Google can verify for accounts of this role. Empty when staff verify
     them instead."""
     return tuple(d for t in _data["account_types"].values() if t["role"] == role for d in t.get("google_verified_domains", ()))
+
+
+def ocs_role(kind):
+    """The role of somebody who signs in with their OCS account. kind is teacher, limited or other."""
+    return _data["ocs_roles"][kind]
+
+
+def ocs_roles():
+    return tuple(_data["ocs_roles"].values())
 
 
 def verification_exempt_roles():

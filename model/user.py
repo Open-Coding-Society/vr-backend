@@ -280,7 +280,7 @@ class User(db.Model, UserMixin):
         
     def set_email(self):
         """Set the email of the user based on the UID, the GitHub username."""
-        data, status = GitHubUser().get(self._uid)
+        data, status = GitHubUser().get(self.github_uid)
         if status == 200:
             self.email = data.get("email", "?")
             pass
@@ -301,6 +301,12 @@ class User(db.Model, UserMixin):
     @property
     def uid(self):
         return self._uid
+
+    @property
+    def github_uid(self):
+        """The user ID to look up on GitHub. For somebody from OCS that is their OCS one, because the one here can have an
+        ending (model/ocs_link.py)."""
+        return self.ocs_link.ocs_uid if self.ocs_link else self._uid
 
     # a setter function, allows name to be updated after initial object creation
     @uid.setter
@@ -357,19 +363,23 @@ class User(db.Model, UserMixin):
     def __str__(self):
         return json.dumps(self.read())
 
+    # The role OCS gives this person, for as long as one request of theirs lasts (api/ocs_identity.py). Not a column, and
+    # nothing saves it: whoever is a teacher on OCS today is one here today, and _role stays as it was.
+    ocs_role = None
+
     @property
     def role(self):
-        return self._role
+        return self.ocs_role or self._role
 
     @role.setter
     def role(self, role):
         self._role = role
 
     def is_admin(self):
-        return self._role == account_types.admin_role()
+        return self.role == account_types.admin_role()
 
     def is_teacher(self):
-        return self._role == "Teacher"
+        return self.role == "Teacher"
 
     def is_staff(self):
         """True for the roles that manage accounts (staff_roles in account_types.json)."""

@@ -14,7 +14,7 @@ from model.presence_schedule import seed_schedules
 # API endpoints
 from api.user import user_api 
 from api.authorize import throttled
-from api import access
+from api import access, ocs_identity
 from api.python_exec_api import python_exec_api
 from api.javascript_exec_api import javascript_exec_api
 from api.section import section_api
@@ -74,6 +74,7 @@ from model.route import RouteSearch  # This code was generated using Claude (Ant
 from model.resource_item import ResourceItem  # This code was generated using Claude (Anthropic).
 from model.vr_profile import VRProfile  # This code was generated using Claude (Anthropic).
 from model.vr_assignment import VRAssignment, VRClass
+from model.ocs_link import OcsJoinedUid, OcsLink  # which account belongs to which OCS person
 from model.event import Event, EventParticipant, EventFile
 from hacks.jokes import initJokes 
 # from model.announcement import Announcement ##temporary revert
@@ -167,6 +168,9 @@ def load_user(user_id):
     if user.expired():
         return None  # an account with a lifetime (a guest) has no session once it has passed
     return user
+
+# A request with an OCS account is that person's and nobody else's (see api/ocs_identity.py)
+ocs_identity.init_app(app)
 
 # Every request is checked against model/dataconfigs/permissions.json before it reaches a route (see api/access.py)
 access.init_app(app)

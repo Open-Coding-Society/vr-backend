@@ -63,6 +63,9 @@ PEOPLE = (
     person(110, "teacher", "Tom Taken"),
     person(111, "admin", "Ann Taken"),
     person(112, "old/uid?", "Olga Oldname"),  # characters a VR user ID can't have
+    # Somebody whose old VR account was joined to their OCS one. --with-backend sets that up: her VR user ID is ana, and the
+    # account made for her on her first visit, ana-ocs, went into it.
+    person(113, "ana", "Ana Joined"),
 )
 # The accounts --with-backend starts with: (uid, name, role)
 VR_ACCOUNTS = (("admin", "VR Admin", "Admin"), ("teacher", "VR Teacher", "Teacher"), ("user", "VR Student", "User"))
@@ -191,7 +194,7 @@ def run_backend(port, stand_in_port, keep):
                        "SECRET_KEY": secrets.token_hex(32), "IS_PRODUCTION": "false", "DB_ENDPOINT": "", "FLASK_PORT": str(port)})
     os.chdir(REPO)
     sys.path.insert(0, REPO)
-    path = os.path.join(REPO, "instance", "volumes", "ocs_stand_in.db")
+    path = os.path.join(REPO, "instance", "volumes", f"ocs_stand_in_{port}.db")  # two of them can run at once
     if os.path.exists(path) and not keep:
         os.remove(path)
     import __init__ as package
@@ -200,12 +203,17 @@ def run_backend(port, stand_in_port, keep):
     with app.app_context():
         db.engines[None] = create_engine(f"sqlite:///{path}")
         import main  # noqa: F401  registers every model and route
+        from model.ocs_link import OcsJoinedUid, OcsLink, OcsPerson
         from model.user import User
         db.create_all()
         password = os.environ.get("STAND_IN_PASSWORD") or "Aa1!" + secrets.token_urlsafe(16)  # for the VR accounts; see --help
         for uid, name, role in VR_ACCOUNTS:
             if not User.query.filter_by(_uid=uid).first():
                 User(name=name, uid=uid, password=password, role=role).create().activate()
+        if not User.query.filter_by(_uid="ana").first():
+            ana = User(name="Ana Joined", uid="ana", password=password).create().activate()
+            db.session.add_all([OcsLink(OcsPerson(113, "ana", "Ana Joined", "User"), ana, made=False), OcsJoinedUid("ana-ocs", ana)])
+            db.session.commit()
     app.run(host="localhost", port=port, debug=False, threaded=True)
 
 

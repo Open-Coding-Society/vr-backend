@@ -1,17 +1,55 @@
 # OCS VR backend
 
 This is the Flask backend for OCS VR, live at <https://vr-backend.opencodingsociety.com>. It started as a
-copy of the OCS Flask template, which the rest of this README describes. It answers two clients, which share
+copy of the OCS Flask template, which the rest of this README describes. It answers three clients, which share
 its accounts:
 
 | Client | Repo | Signs in with |
 |---|---|---|
-| The VR game | [vr-game](https://github.com/Open-Coding-Society/vr-game) | `POST /api/authenticate`, then the token as a Bearer header |
-| The website | [vr-game-frontend](https://github.com/Open-Coding-Society/vr-game-frontend) | `POST /api/authenticate`, then the token in a cookie |
+| The VR hub in OCS | [pages](https://github.com/Open-Coding-Society/pages), `/vrexperience/` | An OCS account, see below |
+| The VR game | [vr-game](https://github.com/Open-Coding-Society/vr-game) | An OCS account. Older copies of the game: `POST /api/authenticate`, then the token as a Bearer header |
+| The VR site | [vr-game-frontend](https://github.com/Open-Coding-Society/vr-game-frontend) | An account of this server: `POST /api/authenticate`, then the token in a cookie |
 
 To run the website against this backend on your computer, start both and open the site at
 `http://localhost:4500` (not `127.0.0.1`, or the browser drops the sign-in cookie). The origins the backend
 accepts are in `allowed_origins` in `__init__.py`; `scripts/verify/verify_cors.py` checks them.
+
+## Signing in with an OCS account
+
+Everybody in class has an OCS account, so nobody needs a second one. A request says that it comes with one:
+
+- **A browser** sends `X-OCS-Account: 1`. The OCS login cookie comes along by itself, because OCS sets it for all of
+  opencodingsociety.com.
+- **The game** sends `Authorization: OCS <token>`, with the token OCS gave it.
+
+For such a request this server's own login is never looked at. It asks the OCS server whose the token is, sends it only that
+token, and keeps a good answer for a minute at most. `api/ocs_identity.py` does this, and `model/ocs_link.py` says which account
+here belongs to that person. A request without the header or the token works as it always did.
+
+| Answer | When |
+|---|---|
+| 401 | Not signed in to OCS |
+| 403 | OCS or our staff switched the account off (the message says why), or a change that didn't come from the OCS website |
+| 409 with `changed_person` | The page was opened for somebody else (`X-VR-Person: <their user ID here>`) |
+| 503 | The OCS server can't be asked now. Never read this as signed out |
+
+`GET /api/id` then also has `ocs_uid`, `uid_taken` (somebody else here already had that user ID, so this account got `-ocs` after
+it) and `joined_uids` (user IDs of accounts that were joined into this one).
+
+**Who may do what** comes from OCS on every request, and is never saved: a teacher or admin there is a Teacher here, a guest a
+Guest, everybody else a User. Nobody becomes an Admin that way. The requests under `not_with_ocs` in
+`model/dataconfigs/permissions.json` change accounts, and can't be made with an OCS account at all.
+
+**Settings** in `.env`, none of them needed. After a change, run `docker-compose up -d --force-recreate web`.
+
+| Setting | Without it | What it is |
+|---|---|---|
+| `OCS_AUTH_URL` | `https://flask.opencodingsociety.com` | The OCS server. Must be https, except on your own computer |
+| `OCS_VR_TEACHERS` | nobody | OCS user IDs that are teachers here although OCS doesn't say so, with commas between |
+
+**On your computer** a stand-in plays the OCS server, with made up people:
+`python scripts/ocs_stand_in.py --with-backend`. Its docstring says who is in it, and how to make it slow or fail.
+`scripts/verify/verify_ocs_sign_in.py` tries every way around the sign-in that we could think of.
 
 ## Login cookies
 

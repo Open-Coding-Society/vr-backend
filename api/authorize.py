@@ -5,6 +5,7 @@ from functools import wraps
 import jwt
 import threading
 import time
+from api import ocs_identity
 from model.user import User
 from model import account_types
 
@@ -39,7 +40,8 @@ def throttled(user):
 def identify():
     """Who is making this request: (user, None), or (None, the 401 answer) when there is no usable login.
 
-    The Flask-Login session is asked first, then the JWT in the cookie or the Authorization header. Worked out once
+    A request that says it comes with an OCS account gets that person and nobody else (api/ocs_identity.py). For every other
+    request the Flask-Login session is asked first, then the JWT in the cookie or the Authorization header. Worked out once
     for each request, so the access check that runs before every request and the guard on a route always see the
     same caller. It is kept on the request itself and not on flask.g, which several requests can share when they
     are made inside one app context (as test scripts do).
@@ -51,6 +53,9 @@ def identify():
 
 
 def _identify():
+    if ocs_identity.opted_in():
+        return ocs_identity.identify()
+
     # Method 1: Flask-Login session authentication (faster)
     if current_user.is_authenticated:
         return current_user, None
@@ -120,8 +125,10 @@ def account_refusal(user, deactivate_expired=True):
 
     An account type can last only a few hours (see model/dataconfigs/account_types.json). When it has passed the
     account is made inactive, and its record is kept. An inactive account is not authorized until a Teacher/Admin
-    verifies it.
+    verifies it. The account of somebody from OCS doesn't expire here: OCS says whether they may come in.
     """
+    if user.ocs_role is not None:
+        return ocs_identity.refusal(user)
     if user.expired():
         if user.active and deactivate_expired:
             user.deactivate()
