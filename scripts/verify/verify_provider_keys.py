@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify that the Gemini key is sent in a header, and is never in an address, an answer or the log: when Gemini answers,
-when it refuses, and when it can't be reached.
+when it refuses, and when it can't be reached. And that an error of the database doesn't show what was being saved.
 
 Gemini is a small server on this computer, the key is made up, and the accounts live in a throwaway database.
 
@@ -14,8 +14,9 @@ os.chdir(REPO)
 sys.path.insert(0, REPO)
 KEY = "made-up-" + secrets.token_hex(12)
 # As on the real server: elsewhere some of these routes are open to anybody and stop before they ask Gemini.
-os.environ.update(SECRET_KEY=secrets.token_hex(32), DEFAULT_PASSWORD="Aa1!" + secrets.token_urlsafe(16), GEMINI_API_KEY=KEY, GROQ_API_KEY="", IS_PRODUCTION="true")
+os.environ.update(SECRET_KEY=secrets.token_hex(32), DEFAULT_PASSWORD="Aa1!" + secrets.token_urlsafe(16), GEMINI_API_KEY=f" {KEY}\n", GROQ_API_KEY=f"{KEY}\n", GITHUB_TOKEN=f"{KEY}\r\n", IS_PRODUCTION="true")
 os.environ.pop("DB_ENDPOINT", None)
+os.environ["GROQ_SERVER"] = "http://127.0.0.1:9/groq"  # nobody listens there
 warnings.filterwarnings("ignore")
 PASSWORD = "Aa1!" + secrets.token_urlsafe(16)
 _failures = []
@@ -43,8 +44,16 @@ def main():
     os.environ["GEMINI_SERVER"] = f"http://127.0.0.1:{server.server_port}/model"
 
     import __init__ as pkg
-    from sqlalchemy import create_engine
+    from sqlalchemy import create_engine, text
     app, db = pkg.app, pkg.db
+    check("a space or a line break around a key in .env doesn't count", {app.config[name] for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "GITHUB_TOKEN")} == {KEY} == {os.environ["GITHUB_TOKEN"]})
+    with app.app_context():
+        said, hidden = "", db.engine.hide_parameters
+        try:
+            create_engine("sqlite://", hide_parameters=hidden).connect().execute(text("SELECT * FROM no_such_table WHERE x = :x"), {"x": "a-saved-value"})
+        except Exception as error:
+            said = str(error)
+        check("an error of the database doesn't show the values it was given", hidden and "no_such_table" in said and "a-saved-value" not in said, said[:200])
     with app.app_context():
         db.engines[None] = create_engine(f"sqlite:///{os.path.join(tempfile.mkdtemp(prefix='provider-keys-'), 'new.db')}")
     import main  # noqa: F401  registers every model and blueprint
