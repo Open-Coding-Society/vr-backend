@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify what a page of the OCS website reads when it asks "did this person finish that lesson in the game?":
-GET /api/personalbest/<lesson id> with the person's OCS sign-in (api/personal_best_api.py, model/personal_best.py).
+GET /api/learners/<their own user ID>/progress with their OCS sign-in (api/training_api.py, model/training.py). Each lesson they
+started has a line in "modules". No line means they never started it.
 
 It checks every answer the page can get, and that a student has no way to another student's result.
 
@@ -23,7 +24,7 @@ os.environ.pop("DB_ENDPOINT", None)
 warnings.filterwarnings("ignore")
 
 REAL_DB = os.path.join(REPO, "instance", "volumes", "user_management.db")
-PC, RAM = "build_computer.assemble_system", "build_computer.install_ram"
+PC, RAM = "build_computer.build_your_own", "build_computer.install_ram"
 PAGE = {"X-OCS-Account": "1", "Origin": "https://pages.opencodingsociety.com"}
 _failures = []
 
@@ -81,8 +82,14 @@ def main():
             client.set_cookie(ocs_identity.OCS_COOKIE, token(uid))
         return client
 
-    def ask(client, lesson=PC, query="", **headers):
-        return client.get(f"/api/personalbest/{lesson}{query}", headers={**PAGE, **headers})
+    def ask(client, uid="ocs_ada", query="", **headers):
+        return client.get(f"/api/learners/{uid}/progress{query}", headers={**PAGE, **headers})
+
+    def line(r, lesson=PC):
+        """What the page finds about one lesson: (title, finished, first time, best score), or None when it was never started."""
+        found = [entry for entry in r.get_json()["modules"] if entry["module"] == lesson]
+        assert r.status_code == 200 and len(found) <= 1, said(r)
+        return tuple(found[0][name] for name in ("title", "completed", "first_completed_at", "best_score")) if found else None
 
     def play(uid, lesson, score, duration_s=300, **more):
         """The game sends a finished run."""
@@ -101,70 +108,67 @@ def main():
         return r.status_code, (r.get_json(silent=True) or {}).get("message")
 
     ada, ben = browser("ocs_ada"), browser("ocs_ben")
-    nothing = {"mission": PC, "title": "Assemble the system", "finished": False, "first_finished_at": None,
-               "best_score": None, "runs": 0, "fastest_s": None, "improvement": 0}
+    PC_TITLE = "Build your own PC"
 
     # ---- Not finished
     r = ask(ada)
-    check("not finished: 200, the lesson's id and title, and finished is false", r.status_code == 200 and r.get_json() == nothing, said(r))
+    check("never started: 200 without a line for the lesson", r.status_code == 200 and line(r) is None, said(r))
     r = app.test_client().post("/api/sessions/start", headers={"Authorization": f"OCS {token('ocs_ada')}"}, json={"module": PC})
     check("(ada has started it)", r.status_code == 201, said(r))
     play("ocs_ada", RAM, 100)
     r = ask(ada)
-    check("started but not finished, or another lesson finished, is still not finished", r.get_json() == nothing, said(r))
+    check("started but not finished: the lesson's title, and completed is false", line(r) == (PC_TITLE, False, None, None), said(r))
+    check("and another lesson she finished has its own line", line(r, RAM)[:2] == ("Install the RAM", True), said(r))
 
     # ---- Finished
     first = play("ocs_ada", PC, 70, 400)
     r = ask(ada)
-    check("finished: 200 with when it was first finished and the best score", r.status_code == 200 and r.get_json() == {
-        "mission": PC, "title": "Assemble the system", "finished": True, "first_finished_at": first["completed_at"],
-        "best_score": 70, "runs": 1, "fastest_s": 400, "improvement": 0}, said(r))
+    check("finished: its title, when it was first finished and the best score", line(r) == (PC_TITLE, True, first["completed_at"], 70), said(r))
+    whole = next(entry for entry in r.get_json()["modules"] if entry["module"] == PC)
+    check("and every field the line had before", {name: whole[name] for name in whole if name not in ("title", "first_completed_at", "last_completed_at")} == {
+        "module": PC, "completed": True, "sessions_started": 2, "sessions_completed": 1, "best_score": 70, "last_score": 70, "attempts": 1,
+        "best_duration_s": 400}, whole)
+    earlier = play("ocs_ada", PC, 10, 600, played_at=stamp(timedelta(days=2)), sent_at=stamp(timedelta(0)))
+    check("a run played offline two days ago that arrives now is the first time", line(ask(ada)) == (PC_TITLE, True, earlier["played_at"], 70)
+          and earlier["played_at"] != first["completed_at"], line(ask(ada)))
     play("ocs_ada", PC, 95, 300)
     play("ocs_ada", PC, 40, 500)
-    r = ask(ada).get_json()
-    check("more runs: the best score is the highest one, and the first time stays",
-          (r["finished"], r["first_finished_at"], r["best_score"], r["runs"]) == (True, first["completed_at"], 95, 3), r)
-    earlier = play("ocs_ada", PC, 10, 600, played_at=stamp(timedelta(days=2)), sent_at=stamp(timedelta(0)))
-    r = ask(ada).get_json()
-    check("a run played offline two days ago that arrives now is the first time", r["first_finished_at"] == earlier["played_at"] != first["completed_at"]
-          and r["best_score"] == 95, r)
+    check("more runs: the best score is the highest one, and the first time stays", line(ask(ada)) == (PC_TITLE, True, earlier["played_at"], 95), line(ask(ada)))
     play("ocs_ben", RAM, 0)
-    r = ask(ben, RAM).get_json()
-    check("finished with a score of 0 is finished", (r["finished"], r["best_score"]) == (True, 0), r)
-    r = ask(ada, "build_computer.no_such_lesson")
-    check("an id the game doesn't have: no title, and not finished", r.status_code == 200 and (r.get_json()["title"], r.get_json()["finished"]) == (None, False), said(r))
-    r = ask(ada, "Assemble_System")
-    check("an id that isn't written like one: 400 that says how", r.status_code == 400 and one_line(r)[1].startswith("lesson must be"), said(r))
+    check("finished with a score of 0 is finished", line(ask(ben, "ocs_ben"), RAM)[1::2] == (True, 0), line(ask(ben, "ocs_ben"), RAM))
+    play("ocs_ben", "build_computer.no_such_lesson", 50)
+    check("a lesson that has left the game has no title", line(ask(ben, "ocs_ben"), "build_computer.no_such_lesson")[:2] == (None, True))
     theo = browser("ocs_teacher2")
-    ask(theo)  # the first visit makes the account
+    ask(theo, "ocs_teacher2")  # the first visit makes the account
     with app.app_context():  # from an old backup, which may have no time in it
         number = User.query.filter_by(_uid="ocs_teacher2").first().id
         old = TrainingSession(user_id=number, module=PC)
         old.set_result(1, 100, 60)
         old.completed_at = None
         old.create()
+    check("a run without a time is finished, with no first time", line(ask(theo, "ocs_teacher2")) == (PC_TITLE, True, None, 60), line(ask(theo, "ocs_teacher2")))
+    with app.app_context():
         dated = TrainingSession.completed_now(number, PC, 1, 90, 80).read()["completed_at"]
-    r = ask(theo)
-    check("a run without a time doesn't stop the answer: finished, with the first time that is known", r.status_code == 200 and
-          [r.get_json()[name] for name in ("finished", "first_finished_at", "best_score")] == [True, dated, 80], said(r))
+    check("and with another run it is the first time that is known", line(ask(theo, "ocs_teacher2")) == (PC_TITLE, True, dated, 80), line(ask(theo, "ocs_teacher2")))
 
     # ---- One student can't read another's result
-    r = ask(ben)
-    check("ben, who hasn't finished it, gets his own answer and nothing of ada's", r.status_code == 200 and r.get_json() == nothing, said(r))
-    for query in ("?uid=ocs_ada", "?learner_id=ocs_ada", "?user_id=1", "?user=ocs_ada"):
-        r = ask(ben, query=query)
-        check(f"   also when he adds {query}", r.get_json() == nothing, said(r))
-    r = ben.get(f"/api/personalbest/{PC}", headers=PAGE, json={"uid": "ocs_ada", "learner_id": "ocs_ada"})
-    check("   also when he names ada in the body", r.get_json() == nothing, said(r))
+    r = ask(ben, "ocs_ben")
+    check("ben, who hasn't started it, gets his own answer and nothing of ada's", r.get_json()["learner_id"] == "ocs_ben" and line(r) is None, said(r))
+    for uid in ("ocs_ada", "OCS_ADA", "ocs_ada%20", "ocs_teacher", "nobody_at_all"):
+        r = ask(ben, uid)
+        check(f"   asking for {uid}: 403 and no result", r.status_code == 403 and r.get_json() == {"message": "You can only see your own progress"}, said(r))
+    for query in ("?uid=ocs_ada", "?learner_id=ocs_ada", "?user_id=1"):
+        r = ask(ben, "ocs_ben", query)
+        check(f"   adding {query} to his own changes nothing", r.get_json()["learner_id"] == "ocs_ben" and line(r) is None, said(r))
+    r = ben.get("/api/learners/ocs_ben/progress", headers=PAGE, json={"uid": "ocs_ada", "learner_id": "ocs_ada"})
+    check("   nor does naming ada in the body", r.get_json()["learner_id"] == "ocs_ben" and line(r) is None, said(r))
     r = ask(ben, **{"X-VR-Person": "ocs_ada"})
     check("   and saying the page was opened for ada is a 409 with no result in it", r.status_code == 409
           and r.get_json() == {"message": "Somebody else is signed in now.", "changed_person": True}, said(r))
-    r = ben.get("/api/learners/ocs_ada/progress", headers=PAGE)
-    check("   and so is the other route that has results: 403", one_line(r) == (403, "You can only see your own progress"), said(r))
     r = ask(browser("ocs_teacher"))
-    check("a teacher gets their own answer here too, never a student's", r.status_code == 200 and r.get_json() == nothing, said(r))
+    check("a teacher who doesn't have ada in a class gets nothing either: 404", r.status_code == 404 and "modules" not in r.get_json(), said(r))
     r = ask(ada, **{"X-VR-Person": "ocs_ada"})
-    check("(ada's own page still gets hers)", r.status_code == 200 and r.get_json()["best_score"] == 95, said(r))
+    check("(ada's own page still gets hers)", line(r)[3] == 95, said(r))
 
     # ---- Not signed in, or not allowed
     r = ask(browser())
@@ -175,11 +179,11 @@ def main():
     check("a sign-in that isn't real: 401", one_line(r) == (401, "You aren't signed in to OCS."), said(r))
     r = ask(ada, Origin="https://example.com")
     check("asked from another website: 403 and no result", one_line(r) == (403, "This has to come from the OCS website."), said(r))
-    r = ask(browser("ocs_guest"))
+    r = ask(browser("ocs_guest"), "ocs_guest")
     check("a guest account: 403", r.status_code == 403 and one_line(r)[1], said(r))
     with app.app_context():
         User.query.filter_by(_uid="ocs_ben").first().deactivate()
-    r = ask(ben)
+    r = ask(ben, "ocs_ben")
     check("an account that staff switched off: 403 with the reason", one_line(r) == (403, "Your OCS VR account is switched off. Ask your teacher."), said(r))
 
     # ---- Server busy
@@ -188,13 +192,13 @@ def main():
     r = ask(ada)
     check("the sign-in can't be checked right now: 503 that says to try again, and never 'not finished'",
           one_line(r) == (503, "OCS sign-in can't be checked right now. Try again in a minute.") and r.headers["Retry-After"] == "10"
-          and "finished" not in r.get_json(), said(r))
+          and "modules" not in r.get_json(), said(r))
     ocs.config["MODE"] = "ok"
     app.extensions["ocs_server"] = ocs_identity.OcsServer(os.environ["OCS_AUTH_URL"])
-    check("and a minute later the answer is there again", ask(ada).get_json()["finished"] is True)
+    check("and a minute later the answer is there again", line(ask(ada))[1] is True)
 
     # ---- The page is allowed to ask, in a browser
-    r = app.test_client().options(f"/api/personalbest/{PC}", headers={"Origin": PAGE["Origin"], "Access-Control-Request-Method": "GET",
+    r = app.test_client().options("/api/learners/ocs_ada/progress", headers={"Origin": PAGE["Origin"], "Access-Control-Request-Method": "GET",
                                                                     "Access-Control-Request-Headers": "x-ocs-account,x-vr-person"})
     allowed = {name.strip().lower() for name in r.headers.get("Access-Control-Allow-Headers", "").split(",")}
     check("the browser may send both headers and the cookie from the website", r.status_code == 200 and {"x-ocs-account", "x-vr-person"} <= allowed
