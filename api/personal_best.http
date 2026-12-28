@@ -57,3 +57,11 @@ Accept: application/json
 ### 7. A mission name that is not lower case words joined by dots (expect 400)
 GET {{baseUrl}}/api/personalbest/Install RAM!
 Accept: application/json
+
+### 8. A lesson page asks whether you finished it, with your OCS sign-in (expect 200)
+# In the browser the OCS cookie comes along by itself, and the page sends the first header only. Here, give the token.
+# Expect "title", "finished", "first_finished_at" and "best_score". 401: not signed in. 503: try again later.
+# @prompt token Enter your OCS token
+GET {{baseUrl}}/api/personalbest/build_computer.assemble_system
+Authorization: OCS {{token}}
+Accept: application/json
