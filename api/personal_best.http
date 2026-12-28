@@ -1,5 +1,5 @@
 # This code was generated using Claude (Anthropic).
-# Personal Best walkthrough (finish a mission, list your missions, see your best).
+# Personal Best walkthrough (finish a lesson, list your lessons, see your best).
 # Select the REST Client environment, then send each numbered request top to bottom,
 # checking the expected status in its heading. REST Client keeps the login cookie.
 # Creates real rows in the selected environment: training sessions for the account you sign in as.
@@ -18,7 +18,7 @@ Accept: application/json
   "password": "{{password}}"
 }
 
-### 2. Finish a mission, as the VR app does (expect 201)
+### 2. Finish a lesson, as the VR app does (expect 201)
 POST {{baseUrl}}/api/sessions/complete
 Content-Type: application/json
 Accept: application/json
@@ -42,19 +42,19 @@ Accept: application/json
   "score": 95
 }
 
-### 4. The missions you have finished (expect 200: {"missions": [...]})
+### 4. The lessons you have finished (expect 200: {"missions": [...]})
 GET {{baseUrl}}/api/personalbest/missions
 Accept: application/json
 
-### 5. Your personal best on that mission (expect 200: 2 runs, best 95, fastest 75, improvement 25)
+### 5. Your personal best on that lesson (expect 200: 2 runs, best 95, fastest 75, improvement 25)
 GET {{baseUrl}}/api/personalbest/build_computer.install_ram
 Accept: application/json
 
-### 6. A mission you have never finished (expect 200 with runs 0)
+### 6. A lesson you have never finished (expect 200 with runs 0)
 GET {{baseUrl}}/api/personalbest/build_computer.diagnose_failure
 Accept: application/json
 
-### 7. A mission name that is not lower case words joined by dots (expect 400)
+### 7. A lesson name that is not lower case words joined by dots (expect 400)
 GET {{baseUrl}}/api/personalbest/Install RAM!
 Accept: application/json
 

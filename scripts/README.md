@@ -1,6 +1,6 @@
 # scripts/
 
-This file lists the **access-control (RBAC) scripts**, `verify/verify_events.py` and the checks for OCS VR's missions and classes: what each one is, why it exists, and
+This file lists the **access-control (RBAC) scripts**, `verify/verify_events.py` and the checks for OCS VR's lessons and classes: what each one is, why it exists, and
 when to run it. The older `verify_*.py` and `db_*.py` scripts are not listed here yet; each has its purpose in the docstring
 at the top of the file.
 
@@ -48,7 +48,7 @@ outside the repo with `--out` and do not commit or post them. With no `--out` th
 
 | Script | What it does | Why it exists | When to run | Takes |
 |---|---|---|---|---|
-| `verify/verify_vr_missions.py` | Checks the list of the VR game's missions, who may read it, and that a damaged list stops the app at startup. Runs on a throwaway database. | Teachers assign from this list, and a wrong ID would never be finished. | After running `make_vr_missions.py`, or changing `model/vr_missions.py`. | 5 s |
+| `verify/verify_vr_missions.py` | Checks the list of the VR game's lessons, who may read it, and that a damaged list stops the app at startup. Runs on a throwaway database. | Teachers assign from this list, and a wrong ID would never be finished. | After running `make_vr_missions.py`, or changing `model/vr_missions.py`. | 5 s |
 | `verify/verify_vr_assignments.py` | Checks OCS VR classes and assignments: who may use each route, how a result is worked out, backup and restore, and deleted accounts. Runs on a throwaway database. | Teachers grade from these results, and students must never see each other's. | After changing `api/vr_class_api.py`, `model/vr_assignment.py` or `model/training.py`. | 30 s |
 | `verify/verify_vr_class_sharing.py` | Checks classes with several teachers, OCS groups, places kept for people who haven't been here, and that a teacher reads the progress of their own learners only. Runs on a throwaway database. | A teacher must never see another teacher's students. | After changing `api/vr_class_api.py`, `model/vr_class_people.py` or `api/training_api.py`. | 30 s |
 | `ocs_stand_in.py` | Plays the OCS server's sign-in on your computer, with made up people, and can start this backend next to it. Its docstring has every option. | So the OCS sign-in can be tried without the real server. | While working on the hub, the game or the sign-in. Never on a server. | n/a |

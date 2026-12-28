@@ -23,7 +23,7 @@ Accept: application/json
 GET {{baseUrl}}/api/id
 Accept: application/json
 
-### 3. Start a session: a mission begins (expect 201 with a session_id, status "started")
+### 3. Start a session: a lesson begins (expect 201 with a session_id, status "started")
 # @name start
 POST {{baseUrl}}/api/sessions/start
 Content-Type: application/json
@@ -34,7 +34,7 @@ Accept: application/json
   "device": "quest3"
 }
 
-### 4. Complete it: the mission ended (expect 200, status "completed")
+### 4. Complete it: the lesson ended (expect 200, status "completed")
 # The server sets the learner and the times itself; a learner_id or timestamp in the body is not saved.
 POST {{baseUrl}}/api/sessions/complete
 Content-Type: application/json
@@ -79,7 +79,7 @@ Accept: application/json
   "score": 100
 }
 
-### 6. Complete a mission in one request, with no start (expect 201)
+### 6. Complete a lesson in one request, with no start (expect 201)
 POST {{baseUrl}}/api/sessions/complete
 Content-Type: application/json
 Accept: application/json
