@@ -147,7 +147,7 @@ def main():
     check("bob's request only sees bob's runs", r.status_code == 200 and (r.get_json() or {}).get("runs") == 0, r.get_data(as_text=True)[:200])
     for bad in ("Install_RAM", "install ram", "ram!", "a..b", "x" * 129):
         r = ada.get(f"/api/personalbest/{bad}")
-        check(f"a mission name like {bad[:20]!r} is a 400", r.status_code == 400 and said(r, "mission"), f"{r.status_code} {r.get_data(as_text=True)[:100]}")
+        check(f"a mission name like {bad[:20]!r} is a 400", r.status_code == 400 and said(r, "lesson must be"), f"{r.status_code} {r.get_data(as_text=True)[:100]}")
 
     # while the student's procedure is a stub, the API says so instead of crashing
     personal_best.best_by_mission = personal_best_api.best_by_mission = real_best_by_mission
