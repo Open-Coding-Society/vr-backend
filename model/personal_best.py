@@ -9,7 +9,6 @@ best_by_mission(attempts, mission_id) below, works out that learner's personal b
 
 No new table: Personal Best only reads training_sessions, so backups and migration need nothing new.
 """
-from model import vr_missions
 from model.training import COMPLETED, TrainingSession, iso, played_when
 
 
@@ -21,7 +20,7 @@ def attempts_for(user_id):
          "tries": 2, "finished_at": "2026-12-09T18:30:00Z"}
     """
     sessions = TrainingSession.query.filter_by(user_id=user_id, status=COMPLETED).all()
-    sessions.sort(key=lambda s: (played_when(s) or s.started_at, s.id))  # a run from an old backup may have no end
+    sessions.sort(key=lambda s: (played_when(s), s.id))
     return [{
         'mission': s.module,
         'score': s.score,
@@ -35,20 +34,6 @@ def missions_for(user_id):
     """The missions one learner has finished at least once, sorted by name: the choices for the
     mission menu on the page."""
     return sorted({attempt['mission'] for attempt in attempts_for(user_id)})
-
-
-def finished_state(attempts, mission_id):
-    """Whether these attempts have a finished run of one lesson, for a page that asks "did they finish it?":
-
-        {"title": the lesson's title, or None when the game has no such lesson,
-         "finished": bool, "first_finished_at": "2026-12-09T18:30:00Z" or None}
-    """
-    runs = [attempt for attempt in attempts if attempt['mission'] == mission_id]
-    return {
-        'title': vr_missions.title_of(mission_id),
-        'finished': bool(runs),
-        'first_finished_at': next((run['finished_at'] for run in runs if run['finished_at']), None),
-    }
 
 
 def best_by_mission(attempts, mission_id):
