@@ -436,7 +436,7 @@ class VRClassAPI:
             body = json_object()
             mission_id = body.get('mission_id')
             if not isinstance(mission_id, str) or not vr_missions.is_mission(mission_id):
-                raise VRClassError('Choose a mission from the list')
+                raise VRClassError('Choose a lesson from the list')
             if len(vr_class.active_assignments()) >= vr_assignment.ASSIGNMENTS_MAX:
                 raise VRClassError(f'A class can have at most {vr_assignment.ASSIGNMENTS_MAX} assignments. Delete one it no longer needs')
             classmates = vr_class.learners()
@@ -456,7 +456,7 @@ class VRClassAPI:
                 return _NO_ASSIGNMENT
             body = json_object()
             if body.get('mission_id', assignment.mission_id) != assignment.mission_id:
-                raise VRClassError("An assignment's mission can't be changed. Delete it and assign the other one")
+                raise VRClassError("An assignment's lesson can't be changed. Delete it and assign the other one")
             classmates = vr_class.learners()
             # Every field is read before the first is changed, so a refused request changes nothing.
             changes = {field: read(body) for field, read in

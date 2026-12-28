@@ -536,7 +536,7 @@ def import_assignments(rows):
         # A mission may have left the game since, but it is still written like one.
         if (vr_class is None or not isinstance(mission_id, str) or len(mission_id) > training.MODULE_MAX
                 or not training.MODULE_PATTERN.fullmatch(mission_id)):
-            raise ValueError(f"no mission, or no class {row.get('class_uuid')!r}")
+            raise ValueError(f"no lesson, or no class {row.get('class_uuid')!r}")
         note_text, min_score = row.get('note') or '', row.get('min_score') or 0
         if (not isinstance(note_text, str) or len(note_text) > NOTE_MAX or not isinstance(min_score, int)
                 or isinstance(min_score, bool) or not 0 <= min_score <= training.SCORE_MAX):

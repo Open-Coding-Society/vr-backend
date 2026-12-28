@@ -63,12 +63,12 @@ def main():
     try:
         missions = read_game(args.game)
     except (OSError, ValueError, KeyError) as why:
-        print(f"Can't read the game's missions in {args.game}: {why!r}")
+        print(f"Can't read the game's lessons in {args.game}: {why!r}")
         return 1
     if args.check:
         with open(OUT, encoding='utf-8') as fh:
             same = json.load(fh)['missions'] == missions
-        print("The list is the same as the game's." if same else "The game's missions have changed: run this again without --check.")
+        print("The list is the same as the game's." if same else "The game's lessons have changed: run this again without --check.")
         return 0 if same else 1
     data = {'_comment': "Made by scripts/make_vr_missions.py from the game's data/modules.json and data/story.json. "
                         "Don't edit it here: change the game, then run the script.",
@@ -76,7 +76,7 @@ def main():
     with open(OUT, 'w', encoding='utf-8') as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write('\n')
-    print(f"{len(missions)} missions written to {os.path.relpath(OUT, REPO)}")
+    print(f"{len(missions)} lessons written to {os.path.relpath(OUT, REPO)}")
     return 0
 
 
