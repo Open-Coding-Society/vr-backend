@@ -151,6 +151,8 @@ def main():
             ("a learner who isn't in the class", {**good, "learners": ["zz_ada", "zz_cy"]}), ("learners that are text", {**good, "learners": "zz_ada"})):
         r = teacher.post(url, json=body)
         check(f"assigning with {label}: 400 with a reason", r.status_code == 400 and bool(r.get_json().get("message")), said(r))
+        if "mission" in label:
+            check("   which asks for a lesson, the only word people read", r.get_json()["message"] == "Choose a lesson from the list", said(r))
     with app.app_context():
         check("none of those refused requests saved anything", VRAssignment.query.count() == 2, VRAssignment.query.count())
 
@@ -170,7 +172,7 @@ def main():
     check("a change with one bad field is refused and changes nothing", r.status_code == 400
           and teacher.get(f"/api/vr/classes/{room}").get_json()["class"]["assignments"][0]["note"] == "", said(r))
     r = teacher.put(one, json={"mission_id": ROUTER})
-    check("an assignment's mission can't be changed: 400", r.status_code == 400, said(r))
+    check("an assignment's lesson can't be changed: 400 that says so", r.status_code == 400 and r.get_json()["message"].startswith("An assignment's lesson can't be changed"), said(r))
     r = teacher.put(one, json={"learners": None, "min_score": 70, "due_at": "2030-01-15T23:59:00Z", "note": "Before the lab"})
     check("null for learners gives it to the whole class again", r.get_json()["assignment"]["whole_class"] is True, said(r))
 

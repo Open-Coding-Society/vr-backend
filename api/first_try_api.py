@@ -52,9 +52,9 @@ def _whole_number(body, name, low, high):
 def meaning(chance, first_try):
     if first_try:
         return (f'About a {round(chance * 100)}% chance of a first try. '
-                'This learner will likely finish the mission without help.')
+                'This learner will likely finish the lesson without help.')
     return (f'About a {round(chance * 100)}% chance of a first try. '
-            'Offer this learner the hints before the mission starts.')
+            'Offer this learner the hints before the lesson starts.')
 
 
 @first_try_api.route('/api/first-try/predict', methods=['POST'])

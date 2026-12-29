@@ -4,11 +4,11 @@
 
 {% block body %}
 <div class="container my-5 p-4 text-light bg-dark rounded-3 shadow" style="max-width: 44rem;">
-  <h1 class="h2 mb-3">Will this mission go right the first time?</h1>
+  <h1 class="h2 mb-3">Will this lesson go right the first time?</h1>
   <p>
-    OCS VR missions teach AP CSP Unit 4 in a headset. This PyTorch model guesses whether a learner will finish
-    a mission on their <strong>first attempt</strong>, from how many missions they have already finished and
-    how many steps the next one has. When the chance is low, the game can offer the hints before the mission
+    OCS VR lessons teach AP CSP Unit 4 in a headset. This PyTorch model guesses whether a learner will finish
+    a lesson on their <strong>first attempt</strong>, from how many lessons they have already finished and
+    how many steps the next one has. When the chance is low, the game can offer the hints before the lesson
     starts.
   </p>
   <div class="alert alert-warning" role="note">
@@ -18,11 +18,11 @@
 
   <form id="first-try-form" class="card bg-dark border-secondary p-4 mb-4" novalidate>
     <div class="mb-3">
-      <label for="missions_done" class="form-label">Missions the learner has already finished</label>
+      <label for="missions_done" class="form-label">Lessons the learner has already finished</label>
       <input id="missions_done" name="missions_done" type="number" class="form-control" min="0" max="100" step="1" value="2" required>
     </div>
     <div class="mb-3">
-      <label for="steps" class="form-label">Steps in the next mission</label>
+      <label for="steps" class="form-label">Steps in the next lesson</label>
       <input id="steps" name="steps" type="number" class="form-control" min="1" max="50" step="1" value="8" required>
     </div>
     <button type="submit" class="btn btn-primary">Predict</button>

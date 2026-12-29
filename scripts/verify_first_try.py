@@ -17,6 +17,7 @@ Exit:   0 every check passed, 1 otherwise.
 import hashlib
 import logging
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -104,6 +105,7 @@ def main():
     low = client.post("/api/first-try/predict", json={"missions_done": 0, "steps": 12}).get_json() or {}
     check("a new learner on a long mission gets 'offer hints'",
           low.get("first_try") is False and "hints" in low.get("meaning", ""), low)
+    check("what it means is said with the word lesson", "finish the lesson" in body.get("meaning", "") and "before the lesson" in low.get("meaning", ""), (body, low))
     check("a whole number sent as 4.0 is accepted",
           client.post("/api/first-try/predict", json={"missions_done": 4.0, "steps": 6}).status_code == 200)
 
@@ -138,6 +140,8 @@ def main():
     page = r.get_data(as_text=True)
     check("GET /first-try serves the page, which says the data is practice data",
           r.status_code == 200 and "Practice data" in page and "first-try-form" in page, r.status_code)
+    words = re.sub(r"<script.*?</script>|<[^>]*>", " ", page, flags=re.S).lower()
+    check("the page calls them lessons and nothing else", "lesson" in words and "mission" not in words, words[:200])
 
     real_after = sha256(REAL_DB) if os.path.exists(REAL_DB) else None
     check("the real dev database was not touched", real_before == real_after)

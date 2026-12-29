@@ -188,7 +188,12 @@ class TrainingSession(db.Model):
 
 
 def progress(learner):
-    """One learner's progress: totals, one line per module, and the most recent sessions."""
+    """One learner's progress: totals, one line per module, and the most recent sessions.
+
+    A lesson page on the OCS website reads its lesson's line to know if the student is done: title, completed,
+    first_completed_at and best_score. A lesson they never started has no line."""
+    from model.vr_missions import title_of  # here, because that file needs this one
+
     # Newest first, by when each session was played, or its start if unfinished.
     sessions = sorted(TrainingSession.query.filter_by(user_id=learner.id).all(),
                       key=lambda s: (played_when(s) or s.started_at, s.id), reverse=True)
@@ -197,9 +202,9 @@ def progress(learner):
     modules = {}
     for session in sessions:
         modules.setdefault(session.module, {
-            'module': session.module, 'completed': False, 'sessions_started': 0,
+            'module': session.module, 'title': title_of(session.module), 'completed': False, 'sessions_started': 0,
             'sessions_completed': 0, 'best_score': None, 'last_score': None, 'attempts': 0,
-            'best_duration_s': None, 'last_completed_at': None,
+            'best_duration_s': None, 'first_completed_at': None, 'last_completed_at': None,
         })['sessions_started'] += 1
     for session in reversed(done):  # oldest first, so "last" ends on the newest
         line = modules[session.module]
@@ -210,6 +215,8 @@ def progress(learner):
         line['attempts'] += session.attempts
         line['best_duration_s'] = (session.duration_s if line['best_duration_s'] is None
                                    else min(line['best_duration_s'], session.duration_s))
+        # When the first run was played. A run from an old backup may have no such time.
+        line['first_completed_at'] = line['first_completed_at'] or iso(played_when(session))
         # When the server last got a result, which can be later than when the newest run was played.
         # An imported result may have no such time.
         line['last_completed_at'] = max(line['last_completed_at'] or '', iso(session.completed_at) or '') or None

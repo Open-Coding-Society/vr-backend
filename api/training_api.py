@@ -5,12 +5,12 @@ The VR app (or any client) signs in with /api/authenticate, then:
 
 - POST /api/sessions/start            a mission begins; returns its session_id
 - POST /api/sessions/complete         a mission ended; saves score, attempts and time
-- GET  /api/learners/<uid>/progress   one learner's progress, for a dashboard
+- GET  /api/learners/<uid>/progress   one learner's progress, for a dashboard, and for a lesson page that asks if they're done
 
 The learner is always the signed-in account, never a field of the request, so nobody can post a
 score for somebody else. A Teacher reads the progress of learners in a class of theirs
 (model/vr_assignment.py teaches), and of nobody else. Manual requests are in api/training.http;
-scripts/verify/verify_training.py and verify_vr_class_sharing.py check every rule here.
+scripts/verify/verify_training.py, verify_vr_class_sharing.py and verify_lesson_result.py check every rule here.
 """
 from flask import Blueprint, g
 from flask_restful import Api, Resource

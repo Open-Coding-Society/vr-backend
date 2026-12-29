@@ -83,7 +83,7 @@ Accept: application/json
 DELETE {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/teachers/{{teacher}}
 Accept: application/json
 
-### 5. Assign a mission to the whole class (expect 201)
+### 5. Assign a lesson to the whole class (expect 201)
 # @name assigned
 POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/assignments
 Content-Type: application/json
@@ -109,7 +109,7 @@ Accept: application/json
 GET {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/results
 Accept: application/json
 
-### 8. A mission the game doesn't have (expect 400)
+### 8. A lesson the game doesn't have (expect 400)
 POST {{baseUrl}}/api/vr/classes/{{made.response.body.$.class.id}}/assignments
 Content-Type: application/json
 Accept: application/json

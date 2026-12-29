@@ -11,7 +11,7 @@ something, or what a form offers, reads these files; it does not name a role, a 
 | `permissions.json` | Who may make each request: open to anyone, any signed-in account, or only some roles | `model/permissions.py` | not sent |
 | `pc_parts.json` | The 18 PC parts (cpu, motherboard, ram, gpu, storage, psu) the PC Build Checker offers, with the specs `check_build` compares | `model/pc_build.py` | `GET /api/pcbuild/parts` |
 | `route_networks.json` | The Route Finder's example networks: each device (id, kind, name, position on the page) and each link between two devices | `model/route.py` | `GET /api/route/networks` |
-| `vr_missions.json` | The VR game's 30 missions: each one's id, title, description, module, chapter, topic and difficulty. Made from the game by `scripts/make_vr_missions.py`, never edited by hand | `model/vr_missions.py` | `GET /api/vr/missions` |
+| `vr_missions.json` | The VR game's 30 lessons: each one's id, title, description, module, chapter, topic and difficulty. Made from the game by `scripts/make_vr_missions.py`, never edited by hand | `model/vr_missions.py` | `GET /api/vr/missions` |
 | `event_rules.json` | The event lifecycle, what each status allows, who may publish, an event's own roles, features, file kinds and sizes, the check-in code length, the S3 prefix, field size limits | `model/event_rules.py` | `GET /api/event/options` |
 
 Each file is added to this folder in the change that makes its values data. Data files that are not
@@ -188,7 +188,7 @@ never ends up with nothing to choose.
 5. **Change a PC part:** edit it in `pc_parts.json`, restart. A part's keys are the ones `check_build` in `model/pc_build.py` reads.
 6. **Change a Route Finder network:** edit it in `route_networks.json`, restart. Every link's `a` and `b`
    must be device ids in the same network; `python scripts/verify_route.py` checks that.
-7. **Take over a change in the VR game's missions:** never edit `vr_missions.json`. Run
+7. **Take over a change in the VR game's lessons:** never edit `vr_missions.json`. Run
    `python scripts/make_vr_missions.py <path to vr-game>`, restart. `python scripts/make_vr_missions.py --check <path to vr-game>` compares the two.
 8. **Run the checks** from the repo root, each against a throwaway database:
    `python scripts/verify/verify_signup_options.py` (what the form is told),

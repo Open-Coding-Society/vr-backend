@@ -26,7 +26,7 @@ def _check(data):
     """Stops the app at startup when the list can't be right, naming what is wrong."""
     missions = data.get('missions') if isinstance(data, dict) else None
     if not isinstance(missions, list) or not missions:
-        raise ValueError('vr_missions.json: missions must be a list with at least one mission')
+        raise ValueError('vr_missions.json: missions must be a list with at least one lesson')
     seen = set()
     for at, mission in enumerate(missions):
         if not isinstance(mission, dict):
@@ -36,7 +36,7 @@ def _check(data):
                 raise ValueError(f'vr_missions.json: missions[{at}].{field} must be text')
         mission_id = mission['id']
         if len(mission_id) > MODULE_MAX or not MODULE_PATTERN.fullmatch(mission_id):
-            raise ValueError(f'vr_missions.json: {mission_id!r} is not a mission id such as build_network.switch')
+            raise ValueError(f'vr_missions.json: {mission_id!r} is not a lesson id such as build_network.switch')
         if mission_id in seen:
             raise ValueError(f'vr_missions.json: {mission_id} is there twice')
         if not mission_id.startswith(mission['module'] + '.'):
