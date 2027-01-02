@@ -1,6 +1,6 @@
 {
   "_comment": "Made by scripts/make_vr_missions.py from the game's data/modules.json and data/story.json. Don't edit it here: change the game, then run the script.",
-  "game_commit": "cedfe58",
+  "game_commit": "7bdf202",
   "missions": [
     {
       "id": "build_computer.install_ram",
@@ -301,6 +301,26 @@
       "chapter": "cloud",
       "topic": "Parallel computing",
       "difficulty": "Advanced"
+    },
+    {
+      "id": "troubleshoot.pc",
+      "title": "Fix the PC",
+      "description": "A working PC has one secret fault. Test it, find it and fix it against the clock.",
+      "module": "troubleshoot",
+      "module_title": "Troubleshooting",
+      "chapter": "",
+      "topic": "Troubleshooting",
+      "difficulty": "Intermediate"
+    },
+    {
+      "id": "troubleshoot.network",
+      "title": "Fix the network",
+      "description": "A working network has one secret fault. Ping, find the break and fix it against the clock.",
+      "module": "troubleshoot",
+      "module_title": "Troubleshooting",
+      "chapter": "",
+      "topic": "Troubleshooting",
+      "difficulty": "Intermediate"
     }
   ]
 }
