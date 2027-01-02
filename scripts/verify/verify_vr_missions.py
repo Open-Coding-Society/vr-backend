@@ -54,7 +54,7 @@ def main():
     missions = vr_missions.get_missions()
     ids = [m["id"] for m in missions]
     # These counts are the game's today: when it gains or loses a mission, change them with the list.
-    check("the game has 30 missions", len(ids) == 30 and len(set(ids)) == 30, len(ids))
+    check("the game has 32 missions", len(ids) == 32 and len(set(ids)) == 32, len(ids))
     check("every id is its module's id and a name", all(m["id"].startswith(m["module"] + ".") for m in missions))
     check("every mission has a title, a description and a module title", all(m["title"] and m["description"] and m["module_title"] for m in missions))
     check("chapter is irl, cloud or empty", {m["chapter"] for m in missions} == {"irl", "cloud", ""}, {m["chapter"] for m in missions})
